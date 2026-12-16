@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMPEROR'S DESIGN ─ 銀河皇帝の大計</title>
+<meta name="description" content="銀河皇帝となり、帝国を築き、ジェダイを根絶し、反乱軍を撃退して天寿を全うする非公式ファンメイド戦略ゲーム。">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stars"></div>
+
+<!-- タイトル画面 -->
+<div id="title-screen">
+  <div class="title-inner">
+    <div class="title-small serif">非公式ファンメイド・ストラテジー</div>
+    <h1 class="logo serif">EMPEROR'S DESIGN</h1>
+    <div class="logo-sub serif">─ 銀河皇帝の大計 ─</div>
+    <div class="title-menu">
+      <button class="btn big" id="btn-new">新たなる治世を始める</button>
+      <button class="btn big" id="btn-continue">治世を続ける</button>
+      <button class="btn" id="btn-howto">遊び方</button>
+    </div>
+    <p class="disclaimer">本作は非公式・非営利のファンゲームです。Star Wars および関連するキャラクター名は Lucasfilm Ltd. の商標・著作物です。<br>グラフィックと音楽はすべてプログラムで生成したオリジナルです。</p>
+  </div>
+</div>
+
+<!-- ゲーム画面 -->
+<div id="game" class="hidden">
+  <header id="topbar"></header>
+  <div id="layout">
+    <aside id="left"></aside>
+    <main id="center">
+      <nav id="tabs"></nav>
+      <section id="view"></section>
+    </main>
+    <aside id="right">
+      <h3 class="serif">侍従官の報告</h3>
+      <div id="log"></div>
+    </aside>
+  </div>
+  <footer id="bottombar">
+    <div id="ap-hint"></div>
+    <button class="btn end" id="btn-end">一年を終える ▶</button>
+  </footer>
+</div>
+
+<div id="modal" class="hidden"></div>
+<div id="cine" class="hidden"></div>
+<div id="toast"></div>
+
+<script src="js/audio.js"></script>
+<script src="js/art.js"></script>
+<script src="js/cinematics.js"></script>
+<script src="js/data.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
