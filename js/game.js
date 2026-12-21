@@ -45,9 +45,11 @@ function add(k, v) {
 }
 /* 老いによる健康の上限 */
 function maxHealth() { return Math.max(0, Math.min(100, Math.round(100 - Math.max(0, S.age - 60) * 3.2))); }
+let quietPops = false;
 function fx(obj, pre = '') {
   const parts = [];
   for (const [k, v] of Object.entries(obj)) { add(k, v); parts.push(`${RES_NAMES[k]} ${v >= 0 ? '+' : ''}${v}`); }
+  if (!quietPops && typeof UI !== 'undefined' && UI.pops) UI.pops(Object.entries(obj).map(([k, v]) => [`${RES_NAMES[k]} ${v >= 0 ? '+' : ''}${v}`, k === 'exposure' ? v <= 0 : v >= 0]));
   return (pre ? pre + ' ' : '') + `（${parts.join(' / ')}）`;
 }
 function hurt(n) { S.res.health = Math.max(0, S.res.health - n); if (S.res.health <= 0 && !S.cause) S.cause = 'wound'; }
@@ -262,7 +264,7 @@ function appearTick(rep) {
 }
 async function endTurn() {
   if (busy || S.over) return;
-  busy = true;
+  busy = true; quietPops = true;
   const rep = [];
   S.guarded = null;
   for (const a of S.people) if (a.status === 'wounded' && S.year + 1 >= a.back) { a.status = 'active'; rep.push(`${dn(a)}が療養から復帰した`); }
@@ -327,6 +329,8 @@ async function endTurn() {
   }
   S.reports = rep;
   rep.forEach(r => log(r, 'rep'));
+  quietPops = false;
+  if (!S.over && S.res.health > 0) await UI.yearFlip(S.year - 1, S.year, S.age);
   busy = false;
   if (await checkEnd()) return;
   save();
@@ -357,9 +361,9 @@ function betrayalEvent(a) {
         c.push({ label: '逮捕・処刑する', desc: '恐怖 +6', run: () => { kill(a); return fx({ fear: 6 }, `${a.name}は処刑された。`); } });
         c.push({ label: '罷免して閑職に追いやる', desc: '野心 -20 / 役職を解く', run: () => { a.post = null; a.ambition -= 20; a.loyalty -= 5; if (S.heir === a.id) S.heir = null; return `${a.name}は役職を解かれた。`; } });
       } else {
-        c.push({ label: '自ら粛清する', desc: '暗黒面と健康で勝負', run: () => {
-          Sound.zap();
-          const E = S.res.darkside + S.res.health / 3 + R(0, 40), A = a.s.force + R(0, 40);
+        c.push({ label: '自ら粛清する', desc: '暗黒面と健康、そして稲妻の腕で勝負', run: async () => {
+          const ls = await MG.lightning({ foe: dn(a), portrait: a.portrait, title: '謀反人の粛清' });
+          const E = S.res.darkside + S.res.health / 3 + R(0, 40) + (ls - 0.5) * 60, A = a.s.force + R(0, 40);
           if (E >= A) { kill(a); return fx({ fear: 10 }, `陛下は${dn(a)}をフォースの稲妻で処断された。`); }
           hurt(35); a.loyalty += 10; a.ambition -= 15;
           return `${dn(a)}は逃れ、陛下は深手を負った（健康 -35）。${dn(a)}はひとまず矛を収めた。`;
@@ -454,7 +458,8 @@ async function lukeThrone() {
     ] });
   let res = '';
   if (idx === 0) {
-    const p = 0.22 + S.res.darkside / 300 + (S.rebels.crushed ? 0.12 : 0);
+    const ws = await MG.whisper({ name: 'ルーク・スカイウォーカー', portrait: 'luke', title: '怒りを解き放て' });
+    const p = 0.22 + S.res.darkside / 300 + (S.rebels.crushed ? 0.12 : 0) + (ws - 0.5) * 0.3;
     if (Math.random() < p) {
       l.alive = false;
       if (v && v.role === 'apprentice') {
@@ -472,7 +477,7 @@ async function lukeThrone() {
       } else { l.alive = false; res += '<br>ベイダーは息子の叫びに背を向け、動かなかった。ルークは稲妻の中に斃れた。'; if (v) v.ambition -= 5; }
     }
   } else if (idx === 1) {
-    Sound.zap(); l.alive = false; if (v) { v.loyalty -= 20; v.ambition += 10; }
+    await MG.lightning({ foe: 'ルーク・スカイウォーカー', portrait: 'luke', title: '処刑' }); l.alive = false; if (v) { v.loyalty -= 20; v.ambition += 10; }
     res = 'ルークは稲妻の中に斃れた。ベイダーは拳を握りしめたまま、動かなかった。';
   } else {
     if (v.s.force + R(0, 30) >= l.power + R(0, 30)) { l.alive = false; v.s.force += 3; res = 'ベイダーは息子を斬り伏せた。……仮面の奥の表情を知る者はいない。'; }
@@ -483,6 +488,19 @@ async function lukeThrone() {
 }
 
 /* ---- 勅命（陛下の行動） ---- */
+function speechWords(kind) {
+  if (kind === 'empire') return ['反逆は', '暴かれた', '脅威は', '去った', '秩序と', '安全の', 'ために', '銀河帝国を！'];
+  if (kind === 'chancellor') return ['危機に', '立ち向かう', '強き', '共和国を', '腐敗を', '断ち', '民の手に', '平和を'];
+  if (S.flags.empire) return ['臣民よ', '帝国は', '秩序', '繁栄', '鉄の意志', '忠誠を', '平和は', '永遠に'];
+  return ['民よ', '共和国は', '腐敗に', '蝕まれた', '改革を', '秩序を', '安全を', '未来を'];
+}
+async function speechBonus(kind, title) {
+  const sc = await MG.speech({ words: speechWords(kind), title });
+  const k = Math.round((sc - 0.5) * 12);
+  if (k) add('support', k);
+  return k ? `<br>演説の出来：${Math.round(sc * 100)}点（支持 ${k > 0 ? '+' : ''}${k}）` : '';
+}
+const clampP = v => Math.max(0.05, Math.min(0.95, v));
 function becomeChancellor(route) { S.flags.chancellor = true; S.flags.chancellorRoute = route; }
 const chanSenate = (lines, sub) => Cine.senate({ lines, finale: '最高議長 就任', finaleSub: sub });
 function foundEmpire(route) {
@@ -496,20 +514,23 @@ const ACTIONS = [
   { id: 'vote', grand: true, route: 'chancellor', name: '不信任決議を誘導', icon: '⚖', desc: '危機に乗じて現議長を失脚させ、同情票で議長の座を得る。',
     show: () => !S.flags.chancellor, req: () => S.res.support >= 55 ? null : `支持55以上が必要（現在${S.res.support}）`,
     run: async () => {
+      const sb = await speechBonus('chancellor', '元老院での演説');
       await chanSenate([{ who: '元老院副議長', text: '「投票の結果、新たな最高議長が選出されました」' }, { who: '', text: '「ナブー選出、パルパティーン議員です！」' }, { who: 'パルパティーン', text: '「私は誓おう。この共和国を、強く、安全なものにすると」' }], '危機こそ好機');
-      becomeChancellor('vote'); return fx({ support: 5, credits: 40 }, '陛下は不信任決議を経て最高議長に就任した！');
+      becomeChancellor('vote'); return fx({ support: 5, credits: 40 }, '陛下は不信任決議を経て最高議長に就任した！') + sb;
     } },
   { id: 'election', grand: true, route: 'chancellor', name: '正攻法の選挙戦', icon: '🗳', cost: 120, desc: '潤沢な資金と圧倒的な支持で、堂々と選挙に勝つ。疑念を一切招かない。',
     show: () => !S.flags.chancellor, req: () => S.res.support >= 68 ? null : `支持68以上が必要（現在${S.res.support}）`,
     run: async () => {
+      const sb = await speechBonus('chancellor', '選挙演説');
       await chanSenate([{ who: '元老院副議長', text: '「選挙の結果──圧倒的多数をもって、パルパティーン議員が選出されました」' }, { who: 'パルパティーン', text: '「民意に感謝する。共和国に新たな夜明けを」' }], '民意を得た議長');
-      becomeChancellor('election'); return fx({ support: 10, exposure: -10 }, '陛下は正々堂々と最高議長に選ばれた。民衆の信頼は厚い。');
+      becomeChancellor('election'); return fx({ support: 10, exposure: -10 }, '陛下は正々堂々と最高議長に選ばれた。民衆の信頼は厚い。') + sb;
     } },
   { id: 'scandal', grand: true, route: 'chancellor', name: '議長の醜聞を暴く', icon: '🗞', desc: '密偵を使って現議長の汚職を暴き、辞任に追い込む。謀略が高いほど成功しやすい。',
     show: () => !S.flags.chancellor, req: () => S.res.intel < 45 ? `諜報45以上が必要（現在${S.res.intel}）` : S.res.support < 40 ? `支持40以上が必要（現在${S.res.support}）` : null,
     run: async () => {
       const spy = holder('intel'); const sk = Math.max(spy ? spy.s.intrigue : 0, ...siths().map(s => s.s.intrigue));
-      const p = 0.35 + sk / 200 + S.res.intel / 400;
+      const ws = await MG.whisper({ name: '議長の側近', portrait: 'officer2', title: '偽りの告発を囁く' });
+      const p = clampP(0.35 + sk / 200 + S.res.intel / 400 + (ws - 0.5) * 0.3);
       if (Math.random() < p) {
         await chanSenate([{ who: 'ホロネット・ニュース', text: '「ヴァローラム議長、巨額の汚職疑惑で辞任へ」' }, { who: '元老院副議長', text: '「後任には、清廉なるパルパティーン議員が選出されました」' }], '仕組まれた失脚');
         becomeChancellor('scandal'); return fx({ support: 8, exposure: 12, intel: -20 }, `醜聞は見事に議長を葬った（成功率 ${Math.round(p * 100)}%）。`);
@@ -519,7 +540,9 @@ const ACTIONS = [
   { id: 'assassinate', grand: true, route: 'chancellor', name: '議長の暗殺', icon: '🗡', desc: '弟子に現議長を暗殺させ、混乱の中で議長に就く。最も早いが、最も危うい。',
     show: () => !S.flags.chancellor, req: () => !apprentice() ? '弟子が必要' : S.res.support < 35 ? `支持35以上が必要（現在${S.res.support}）` : null,
     run: async () => {
-      const a = apprentice(); const p = 0.3 + a.s.force / 300 + a.s.intrigue / 300;
+      const a = apprentice();
+      const ds = await MG.duel({ foe: '議長警護のジェダイ', portrait: 'jedi', me: a.portrait, title: `暗殺 ─ ${dn(a)}を導け` });
+      const p = clampP(0.3 + a.s.force / 300 + a.s.intrigue / 300 + (ds - 0.5) * 0.4);
       if (Math.random() < p) {
         await Cine.card([{ text: '深夜の議長公邸に、黒い影が忍び込んだ──' }, { text: '翌朝、ヴァローラム議長の訃報が銀河を駆け巡った。' }], { glow: '#600' });
         await chanSenate([{ who: '元老院副議長', text: '「この悲劇を乗り越えるため、強き指導者が必要です」' }, { who: '', text: '「パルパティーン議員が、新たな最高議長に選出されました」' }], '血塗られた玉座');
@@ -564,23 +587,25 @@ const ACTIONS = [
   { id: 'empire', grand: true, route: 'empire', name: '帝国の樹立（演説）', icon: '⚜', desc: 'ジェダイの「反逆」を口実に、共和国を銀河帝国へと再編する。史実の道。',
     show: () => S.flags.order66 && !S.flags.empire,
     run: async () => {
+      const sb = await speechBonus('empire', '帝国樹立の大演説');
       await Cine.senate({ lines: [
         { who: 'パルパティーン', text: '「ジェダイの反逆は暴かれた。彼らは元老院を転覆させようと企てたのだ」' },
         { who: 'パルパティーン', text: '「だが、その企みは潰えた。脅威は去ったのだ」' },
         { who: 'パルパティーン', text: '「秩序と安全を確かなものとするため──共和国は再編成される」' },
         { who: 'パルパティーン', text: '「史上最初の《銀河帝国》として！」' }], finale: '銀河帝国 樹立', finaleSub: '──万雷の拍手が、議場を満たした', crest: true });
       foundEmpire('speech');
-      return fx({ support: 10, fear: 10, military: 15 }, '陛下は銀河皇帝として即位された！');
+      return fx({ support: 10, fear: 10, military: 15 }, '陛下は銀河皇帝として即位された！') + sb;
     } },
   { id: 'legal', grand: true, route: 'empire', name: '元老院による帝国改編', icon: '📜', desc: '圧倒的な支持を背に、合法的に帝政へ移行する。血は流れないが、ジェダイは健在のまま残る。',
     show: () => S.flags.chancellor && !S.flags.empire && !S.flags.order66, req: () => !S.flags.emergency ? '非常時大権が必要' : S.year < S.flags.warYear + 3 ? `戦時の熱狂が高まるまで待て（${yearStr(S.flags.warYear + 3)}以降）` : S.res.support >= 88 ? null : `支持88以上が必要（現在${S.res.support}）`,
     run: async () => {
+      const sb = await speechBonus('empire', '憲章改正の演説');
       await Cine.senate({ lines: [
         { who: '元老院副議長', text: '「共和国憲章の改正案──賛成、圧倒的多数」' },
         { who: 'パルパティーン', text: '「民が望み、元老院が認めた。ならば余は、その責務を負おう」' },
         { who: 'パルパティーン', text: '「本日をもって、共和国は《銀河帝国》となる」' }], finale: '銀河帝国 樹立', finaleSub: '──民意によって選ばれた皇帝', crest: true });
       foundEmpire('legal');
-      return fx({ support: 5, military: 10 }, '陛下は合法的に皇帝となった。民の支持は厚いが、ジェダイ騎士団は帝国への服従を拒んでいる。');
+      return fx({ support: 5, military: 10 }, '陛下は合法的に皇帝となった。民の支持は厚いが、ジェダイ騎士団は帝国への服従を拒んでいる。') + sb;
     } },
   { id: 'coup', grand: true, route: 'empire', name: '軍事クーデター', icon: '🎖', desc: '忠実な軍司令官と大軍をもって元老院を制圧し、力で帝位に就く。民と諸勢力の反発は避けられない。',
     show: () => S.flags.chancellor && !S.flags.empire && S.flags.clonesOrdered,
@@ -607,6 +632,9 @@ const ACTIONS = [
         choices: [...targets.map(p => ({ label: p.name + (S.rebels.baseFound && S.rebels.base === p.id ? '　★反乱軍基地' : ''), desc: `支配 ${p.control}` })), { label: '取りやめる' }] });
       if (idx >= targets.length) { S.ap += 1; return '発射は取りやめられた。'; }
       const p = targets[idx];
+      const as = await MG.aim({ target: p.name, title: 'デス・スター主砲 照準', color: p.id === 'hoth' ? '#c8d4e0' : p.id === 'mustafar' ? '#8a2a10' : p.id === 'tatooine' || p.id === 'geonosis' ? '#b08850' : '#3f7a4a' });
+      if (as < 0.3) { S.flags.firedThisYear = S.year; p.control = Math.max(0, p.control - 30); S.factions.forEach(f => { if (fdef(f.id).planet === p.id) f.rel = clamp100(f.rel - 25); });
+        return fx({ fear: 8, support: -4 }, `照準がずれ、主砲は${p.name}の地表をかすめただけだった（${Math.round(as * 100)}点）。星は残ったが、恐怖は広がった。`); }
       await Cine.superlaser(p.name);
       p.destroyed = true; S.flags.planetKilled = true; S.flags.firedThisYear = S.year;
       S.factions.forEach(f => { if (fdef(f.id).planet === p.id) { f.rel = 0; f.treaty = false; } else f.rel = clamp100(f.rel - 5); });
@@ -622,8 +650,9 @@ const ACTIONS = [
     show: () => S.rebels.active && S.rebels.baseFound && !S.rebels.crushed,
     run: async () => {
       const bp = planet(S.rebels.base);
+      const as = await MG.aim({ target: `${bp.name}の反乱軍基地`, title: '艦隊砲撃 照準', color: '#4a6a8a' });
       await Cine.card([{ text: `帝国艦隊、${bp.name}星系へ。` }, { text: 'スター・デストロイヤーの群れが、反乱軍の拠点を包囲する──' }], { glow: '#2a3a8a' });
-      const mine = S.res.military / 3 + (S.flags.ds === 2 ? 15 : 0) + R(0, 40) + (act('anakin') ? 10 : 0) + militaryBonus() / 2, theirs = S.rebels.strength + 45 + R(0, 40);
+      const mine = S.res.military / 3 + (S.flags.ds === 2 ? 15 : 0) + R(0, 40) + (act('anakin') ? 10 : 0) + militaryBonus() / 2 + (as - 0.5) * 40, theirs = S.rebels.strength + 45 + R(0, 40);
       S.rebels.baseFound = false; S.rebels.base = nextBase(bp.id);
       if (mine >= theirs) {
         S.rebels.strength = Math.max(0, S.rebels.strength - 30); bp.control = Math.min(100, bp.control + 30); S.rebels.basesLost = (S.rebels.basesLost || 0) + 1;
@@ -650,11 +679,14 @@ const ACTIONS = [
   { id: 'bribe', name: '元老院工作', icon: '🏛', cost: 30, desc: '議員を買収し、支持を集める。疑念 +3', show: () => !S.flags.empire,
     run: async () => fx({ support: 6, exposure: 3 }) },
   { id: 'speech', name: '演説', icon: '📢', desc: () => S.flags.empire ? 'ホロネットで帝国の栄光を説く。' : '雄弁で民衆と議員の心を掴む。', show: () => true,
-    run: async () => S.flags.empire ? fx({ support: 4, fear: 2 }) : fx({ support: 4 + Math.round(S.res.darkside / 40) }) },
+    run: async () => {
+      const sc = await MG.speech({ words: speechWords(), title: S.flags.empire ? 'ホロネット演説' : '元老院演説' }), m = 0.4 + sc * 1.2;
+      return (S.flags.empire ? fx({ support: Math.round(4 * m), fear: 2 }) : fx({ support: Math.round((4 + S.res.darkside / 40) * m) })) + `（演説 ${Math.round(sc * 100)}点）`;
+    } },
   { id: 'scheme', name: '陰謀を巡らす', icon: '🕸', desc: '分離主義を育て、通商連合から裏金を得る。疑念 +4', show: () => !S.flags.warStarted && !S.flags.empire,
     run: async () => { const k = act('dooku') ? 12 : 7; S.separatists = Math.min(100, S.separatists + k); rel('trade', 3); return fx({ credits: 10, exposure: 4 }, `分離主義勢力 +${k}`); } },
   { id: 'tempt', name: 'アナキンと語らう', icon: '✦', desc: '選ばれし者の心に、暗黒面の種を蒔く。疑念 +3', show: () => S.flags.anakinMet && !S.flags.vader,
-    run: async () => { const k = R(6, 12) + Math.round(S.res.darkside / 25); S.anakin.corruption = Math.min(120, S.anakin.corruption + k); return fx({ exposure: 3 }, `アナキンの堕落度 +${k}（${Math.min(100, S.anakin.corruption)}/100）`); } },
+    run: async () => { const ws = await MG.whisper({ name: 'アナキン・スカイウォーカー', portrait: 'luke' }); const k = Math.round((R(6, 12) + S.res.darkside / 25) * (0.5 + ws)); S.anakin.corruption = Math.min(120, S.anakin.corruption + k); return fx({ exposure: 3 }, `アナキンの堕落度 +${k}（${Math.min(100, S.anakin.corruption)}/100）`); } },
   { id: 'meditate', name: 'フォースの瞑想', icon: '☯', desc: '暗黒面の力を研ぎ澄ます。暗黒面が高いほど老いは遅くなる。', show: () => true,
     run: async () => fx(S.age < 75 ? { darkside: 4, health: 2 } : { darkside: 4 }) },
   { id: 'rest', name: '静養', icon: '🛏', desc: '玉座を離れ、老いた身体を休める。', show: () => true,
@@ -695,6 +727,7 @@ async function doAction(id) {
   busy = true;
   Sound.click();
   S.ap -= 1; if (a.cost) add('credits', -a.cost);
+  if (!a.grand) UI.stamp();
   try {
     const res = await a.run();
     if (res) log(`【${actionName(a)}】${res}`, a.grand ? 'grand' : '');
@@ -713,8 +746,9 @@ async function seduce(id) {
   const p = P(id);
   if (S.ap < 1) { UI.toast('今年の勅命は使い切った'); return; }
   if (siths().length >= 4) { UI.toast('手駒はこれ以上抱えられない（弟子＋手駒3人まで）'); return; }
-  busy = true; S.ap -= 1; Sound.zap();
-  const chance = Math.min(0.95, p.susc * 0.6 + S.res.darkside / 250);
+  busy = true; S.ap -= 1;
+  const ws = await MG.whisper({ name: p.name, portrait: p.portrait });
+  const chance = clampP(p.susc * 0.6 + S.res.darkside / 250 + (ws - 0.5) * 0.4);
   let res;
   if (Math.random() < chance) res = `${p.name}は暗黒面の囁きに屈した（成功率 ${Math.round(chance * 100)}%）。<br>` + recruitSith(id, apprenticeAny() ? 'agent' : 'apprentice');
   else { p.susc = Math.max(0.1, p.susc - 0.15); res = `${p.name}は誘いを拒んだ（成功率 ${Math.round(chance * 100)}%）。次はさらに難しくなるだろう。`; }
@@ -727,8 +761,8 @@ async function executeApprentice(id) {
   const a = act(id); if (!a || busy) return;
   const i = await UI.modal({ portrait: a.portrait, speaker: dn(a), title: '弟子の処断', body: `${dn(a)}を処断し、弟子の座を空けますか？<br>シスの師が弟子を葬るのは珍しいことではない。だが抵抗されれば、陛下も無傷では済まない。<br>（${dn(a)}：武勇 ${a.s.force}）`, choices: [{ label: '処断する' }, { label: 'やめておく' }] });
   if (i !== 0) return;
-  Sound.zap();
-  const E = S.res.darkside + S.res.health / 3 + R(0, 40) + (agents().length ? 10 : 0), A = a.s.force + R(0, 40);
+  const ls = await MG.lightning({ foe: dn(a), portrait: a.portrait, title: '弟子の処断' });
+  const E = S.res.darkside + S.res.health / 3 + R(0, 40) + (agents().length ? 10 : 0) + (ls - 0.5) * 60, A = a.s.force + R(0, 40);
   let res;
   if (E >= A) { kill(a); add('fear', 5); agents().forEach(g => g.loyalty = clamp100(g.loyalty - 5)); res = `${dn(a)}は師の稲妻に斃れた。弟子の座は空いた──手駒たちは震え上がっている（手駒の忠誠 -5）。`; }
   else { hurt(25); a.role = null; a.status = 'lost'; a.back = S.year + 6; a.loyalty = 10; a.ambition = 90; res = `${dn(a)}は抵抗し、陛下に深手を負わせて逃亡した（健康 -25）。いずれ復讐に戻るだろう……。`; }
@@ -810,8 +844,11 @@ async function visit(id) {
     v = { theme: p.theme, place: p.name, lines: [{ who: '総督', text: `「陛下自ら${p.name}にお越しくださるとは……光栄の至りにございます」` }, { who: '皇帝', text: '「この星の忠誠、余の目で確かめに来たのだ」' }],
       effect: () => { p.control = Math.min(100, p.control + 15); if (f) f.rel = clamp100(f.rel + 8); return fx({ fear: 2 }, `${p.name}の支配 +15${f ? ` / ${fdef(f.id).name}との関係 +8` : ''}`); } };
   }
+  const ls = await MG.landing({ place: v.place });
   await Cine.arrival(arrivalOpts(v.theme, v.place, v.lines));
   let res = v.effect();
+  if (ls >= 0.8) res += '<br>' + fx({ fear: 2, support: 2 }, '見事な着陸に、出迎えの者たちは息を呑んだ。');
+  else if (ls < 0.3) { hurt(3); res += '<br>荒い着陸で陛下はお身体を打たれた（健康 -3）。'; }
   for (const m of S.jedi.masters) if (S.flags.order66 && m.alive && !m.found && m.loc === id && Math.random() < 0.6) { m.found = true; res += `<br>★ この星にジェダイ・マスター${m.name}の気配を感じ取った！`; }
   if (S.rebels.active && !S.rebels.baseFound && S.rebels.base === id && Math.random() < 0.5) { S.rebels.baseFound = true; res += '<br>★ この星に反乱軍の秘密基地があると判明した！'; }
   log(`【行幸：${v.place}】${res}`, 'visit');

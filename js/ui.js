@@ -2,6 +2,9 @@
 /* ====== 画面描画 ====== */
 const UI = (() => {
   let tab = 'throne', selPlanet = 'coruscant';
+  const mq = window.matchMedia('(max-width: 760px), (max-height: 520px)');
+  const isMobile = () => mq.matches;
+  mq.addEventListener && mq.addEventListener('change', () => { if (!isMobile() && (tab === 'status' || tab === 'log')) tab = 'throne'; if (S) render(); });
   const $ = id => document.getElementById(id);
   const esc = s => String(s);
 
@@ -17,17 +20,28 @@ const UI = (() => {
       <div class="tb-item"><small>銀河標準暦</small><b>${yearStr(S.year)}</b></div>
       <div class="tb-item"><small>御年</small><b>${S.age}歳</b></div>
       <div class="tb-item"><small>称号</small><b class="serif">${titleNow()}</b></div>
+      <div class="tb-item m-only"><small>財源</small><b>${S.res.credits}</b></div><div class="tb-item m-only"><small>支持</small><b>${S.res.support}</b></div>
       <div class="tb-item"><small>勅命（残り）</small><div class="aps">${dots}</div></div>
       <div class="tb-sp"></div>
+      <button class="btn sm" id="tb-mg" title="操作ミニゲームの入/切">🎮${MG.enabled() ? '' : '✕'}</button>
       <button class="btn sm" id="tb-sound">${Sound.muted ? '🔇' : '🔊'}</button>
       <button class="btn sm" id="tb-save">保存</button>
       <button class="btn sm" id="tb-title">タイトル</button>`;
+    $('tb-mg').onclick = () => { MG.setEnabled(!MG.enabled()); toast(MG.enabled() ? '操作ミニゲーム：入（自らの手で勅命を下す）' : '操作ミニゲーム：切（結果はおまかせ）'); renderTop(); };
     $('tb-sound').onclick = () => { Sound.setMuted(!Sound.muted); if (!Sound.muted) Sound.setDrone(true); renderTop(); };
     $('tb-save').onclick = () => { save(); toast('治世の記録を保存しました'); };
     $('tb-title').onclick = () => { save(); location.reload(); };
   }
 
   function renderLeft() {
+    if (isMobile()) { $('left').innerHTML = ''; return; }
+    $('left').innerHTML = leftHTML(); bindLeft($('left'));
+  }
+  function bindLeft(root) {
+    const b = root.querySelector('#budget');
+    if (b) b.onchange = e => { S.budget = e.target.value; save(); toast('予算方針を「' + BUDGETS[S.budget].name + '」に定めた'); };
+  }
+  function leftHTML() {
     const r = S.res;
     let h = `<h3 class="serif">帝国の情勢</h3>
       ${bar('財源', r.credits, 400, 'gold')}${bar('支持', r.support)}${bar('恐怖', r.fear, 100, 'red')}
@@ -50,12 +64,11 @@ const UI = (() => {
       <div class="hint">毎年財源25を使い、自動で執行されます。</div>`;
     if (S.flags.empire) h += `<h3 class="serif">国家方針</h3><div class="kv"><span>${S.doctrine ? DOCTRINES[S.doctrine].name : '未定'}</span></div><div class="hint">${S.doctrine ? DOCTRINES[S.doctrine].desc : ''}<br>変更は玉座の間の「国家方針の転換」から（勅命1）。</div>`;
     if (S.flags.chancellor && S.brokeYears) h += `<div class="hint warn">⚠ 予算を払えない年が${S.brokeYears}年続いている（3年で軍が反乱）</div>`;
-    $('left').innerHTML = h;
-    $('budget').onchange = e => { S.budget = e.target.value; save(); toast('予算方針を「' + BUDGETS[S.budget].name + '」に定めた'); };
+    return h;
   }
 
   function renderTabs() {
-    const T = [['throne', '玉座の間'], ['map', '銀河図・行幸'], ['sith', 'シスの系譜'], ['staff', '人事'], ['diplo', '外交'], ['plan', '大計画'], ['chronicle', '年代記']];
+    const T = [['throne', '玉座の間'], ...(isMobile() ? [['status', '情勢']] : []), ['map', '銀河図・行幸'], ['sith', 'シスの系譜'], ['staff', '人事'], ['diplo', '外交'], ['plan', '大計画'], ...(isMobile() ? [['log', '報告']] : []), ['chronicle', '年代記']];
     $('tabs').innerHTML = T.map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.k; Sound.click(); render(); });
   }
@@ -114,12 +127,38 @@ const UI = (() => {
     const grand = ACTIONS.filter(a => a.grand && a.show());
     const normal = ACTIONS.filter(a => !a.grand && a.show());
     const apps = inService().filter(a => a.role !== 'official' || a.post);
-    return `<div class="secretary">${Art.portrait('secretary')}<div><div class="sec-name">侍従官スライ・ムーアの進言</div><div class="sec-text">${advice()}</div></div></div>
+    return `${throneScene()}<div class="secretary">${Art.portrait('secretary')}<div><div class="sec-name">侍従官スライ・ムーアの進言</div><div class="sec-text">${advice()}</div></div></div>
       ${grand.length ? `<h3 class="serif">大計画の勅命</h3><div class="actions">${grand.map(actionCard).join('')}</div>` : ''}
       <h3 class="serif">勅命</h3><div class="actions">${normal.map(actionCard).join('')}
         <button class="act" data-go="map"><span class="act-i">🚀</span><span class="act-n">行幸</span><span class="act-d">シャトルで各地を訪れ、威光を示す。到着の儀あり。</span><span class="act-c">勅命 1 ・ 銀河図から行き先を選ぶ</span></button></div>
       <h3 class="serif">側近たちの動静</h3>
       <div class="mini-apps">${apps.length ? apps.map(a => `<div class="mini-app">${Art.portrait(a.portrait)}<div><b>${dn(a)}</b><small>${roleName(a)}</small><small class="dim">${a.role === 'official' ? statLine(a, POSTS[a.post].stat) : (a.directive === 'auto' ? '自律行動' : '勅命：' + MISSIONS[a.directive].name) + '／前年：' + a.lastAction}</small></div></div>`).join('') : '<div class="dim">現在、仕える者はおりません。</div>'}</div>`;
+  }
+
+  function throneScene() {
+    const f = S.flags, emp = f.empire;
+    const R = (s => () => { s = (s * 9301 + 49297) % 233280; return s / 233280; })(7);
+    let st = ''; for (let i = 0; i < 90; i++) st += `<circle cx="${(R() * 1500).toFixed(0)}" cy="${(R() * 260).toFixed(0)}" r="${(R() * 1.4 + .3).toFixed(1)}" fill="#fff" opacity="${(R() * .7 + .2).toFixed(2)}"/>`;
+    const sd = (s = 1) => `<g transform="scale(${s})"><path d="M0 0 L160 -18 L170 0 L160 18 Z" fill="#8a9096" stroke="#444"/><path d="M70 -9 L100 -24 L112 -24 L104 -8 Z" fill="#9aa0a6"/><circle cx="165" cy="0" r="3" fill="#7fc8ff"/></g>`;
+    let outside;
+    if (emp) outside = `<g class="ts-stars">${st}</g>${S.flags.ds === 2 || S.flags.ds === 1 ? `<g opacity=".9"><circle cx="760" cy="120" r="${S.flags.ds === 1 ? 50 : 62}" fill="#6a7076"${S.flags.ds === 1 ? ' stroke-dasharray="8 6" stroke="#999" fill-opacity=".5"' : ''}/><circle cx="740" cy="100" r="13" fill="#444"/><line x1="698" y1="120" x2="822" y2="120" stroke="#444" stroke-width="2"/></g>` : ''}
+      <g class="ts-ship">${sd(1)}</g><g class="ts-ship2">${sd(.55)}</g>`;
+    else outside = `<rect width="1000" height="260" fill="url(#tsdusk)"/><g opacity=".5">${st.split('/>').slice(0, 30).join('/>')}/></g>
+      <g fill="#14101c">${Array.from({ length: 22 }, (_, i) => `<rect x="${i * 48 - 10}" y="${120 + ((i * 37) % 70)}" width="${30 + (i * 13) % 20}" height="200"/>`).join('')}</g>
+      <g stroke="#ffcf80" stroke-width="2" class="ts-traffic"><line x1="0" y1="110" x2="1000" y2="104"/><line x1="1000" y1="140" x2="0" y2="150" stroke="#9fd0ff"/><line x1="0" y1="175" x2="1000" y2="168"/></g>`;
+    const guards = emp ? `<g fill="#9a1016"><path d="M150 260 L160 150 Q170 128 180 150 L190 260 Z"/><path d="M810 260 L820 150 Q830 128 840 150 L850 260 Z"/></g><g stroke="#555" stroke-width="3"><line x1="196" y1="130" x2="196" y2="260"/><line x1="856" y1="130" x2="856" y2="260"/></g>` : '';
+    const cap = emp ? (S.flags.ds2 === 1 ? '第二デス・スター ─ 玉座の間' : '帝都コルサント ─ 皇宮 玉座の間') : f.chancellor ? '最高議長執務室' : 'パルパティーン議員 私邸';
+    return `<div class="throne-scene"><svg viewBox="0 0 1000 260" preserveAspectRatio="xMidYMid slice">
+      <defs><linearGradient id="tsdusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0c24"/><stop offset=".6" stop-color="#5a2430"/><stop offset="1" stop-color="#a0502a"/></linearGradient>
+        <clipPath id="tswin"><circle cx="500" cy="${emp ? 190 : 260}" r="${emp ? 230 : 600}"/></clipPath><radialGradient id="tsfloor" cx=".5" cy="1" r=".8"><stop offset="0" stop-color="#3a0a10"/><stop offset="1" stop-color="#050307"/></radialGradient></defs>
+      <rect width="1000" height="260" fill="#050307"/>
+      <g clip-path="url(#tswin)"><rect width="1000" height="260" fill="#020208"/>${outside}</g>
+      ${emp ? `<g stroke="#1a1a22" stroke-width="10" fill="none"><circle cx="500" cy="190" r="230"/><line x1="500" y1="-40" x2="500" y2="420"/><line x1="270" y1="190" x2="730" y2="190"/><line x1="337" y1="27" x2="663" y2="353"/><line x1="663" y1="27" x2="337" y2="353"/></g>` : `<rect x="0" y="0" width="1000" height="20" fill="#0a0810"/><g fill="#0a0810"><rect x="0" width="40" height="260"/><rect x="960" width="40" height="260"/><rect x="490" width="20" height="260"/></g>`}
+      <rect y="222" width="1000" height="40" fill="url(#tsfloor)"/>${guards}
+      <g class="ts-emp"><path d="M440 262 L452 170 Q500 140 548 170 L560 262 Z" fill="#1a1418"/><path d="M462 262 L470 190 Q500 176 530 190 L538 262 Z" fill="#0a080a"/>
+        <path d="M478 262 L482 205 Q500 182 518 205 L522 262 Z" fill="#111"/><path d="M486 210 Q500 192 514 210 L512 222 Q500 228 488 222 Z" fill="#000"/>
+        <ellipse class="ts-glow" cx="500" cy="216" rx="5" ry="2" fill="#ffd27a" opacity=".7"/></g>
+    </svg><div class="ts-cap serif">${cap}</div></div>`;
   }
 
   function viewMap() {
@@ -261,9 +300,10 @@ const UI = (() => {
   }
 
   function renderView() {
-    const v = { throne: viewThrone, map: viewMap, sith: viewSith, staff: viewStaff, diplo: viewDiplo, plan: viewPlan, chronicle: viewChronicle }[tab]();
+    const v = { status: () => `<div class="m-status">${leftHTML()}</div>`, log: () => `<h3 class="serif">侍従官の報告</h3><div class="chron">${S.log.slice(-60).reverse().map(l => `<div class="logi ${l.cls}"><span>${yearStr(l.y)}</span>${l.text}</div>`).join('')}</div>`, throne: viewThrone, map: viewMap, sith: viewSith, staff: viewStaff, diplo: viewDiplo, plan: viewPlan, chronicle: viewChronicle }[tab]();
     $('view').innerHTML = v;
     const view = $('view');
+    bindLeft(view);
     const on = (sel, fn) => view.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
     on('.act[data-id]', b => doAction(b.dataset.id));
     on('[data-go]', b => { tab = b.dataset.go; render(); });
@@ -281,7 +321,7 @@ const UI = (() => {
     });
     on('[data-intim]', b => {
       const a = P(b.dataset.intim); if (!a || a.intimYear === S.year) return;
-      if (a.kind === 'force') Sound.zap(); else Sound.thud();
+      if (a.kind === 'force') { Sound.zap(); document.body.classList.add('zapflash'); setTimeout(() => document.body.classList.remove('zapflash'), 350); } else Sound.thud();
       a.intimYear = S.year; a.ambition = clamp100(a.ambition - 12); a.loyalty = clamp100(a.loyalty - 3); add('fear', 2);
       toast(a.kind === 'force' ? `稲妻が${dn(a)}を打ち据えた。「お……お許しを、我が主よ」` : `${a.name}は青ざめて平伏した。「二度と出過ぎた真似はいたしませぬ」`); save(); render();
     });
@@ -348,7 +388,25 @@ const UI = (() => {
     const t = $('toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 3800);
   }
-  return { render, modal, briefing, final, toast };
+  function pops(items) {
+    const box = $('pops'); if (!box || !S) return;
+    items.slice(0, 4).forEach(([t, up], i) => setTimeout(() => {
+      const d = document.createElement('div'); d.className = 'pop ' + (up ? 'up' : 'down'); d.textContent = t; box.appendChild(d);
+      setTimeout(() => d.remove(), 1900);
+    }, i * 140));
+  }
+  function stamp() { const s = $('stamp'); s.classList.remove('go'); void s.offsetWidth; s.classList.add('go'); Sound.thud(); }
+  function yearFlip(oldY, newY, age) {
+    if (/[?&]fast/.test(location.search)) return Promise.resolve();
+    return new Promise(res => {
+      const d = document.createElement('div'); d.id = 'yearflip';
+      d.innerHTML = `<div class="old serif">${yearStr(oldY)}</div><div class="yf serif">${yearStr(newY)}</div><small>御年 ${age}歳 ─ ${titleNow()}</small>`;
+      document.body.appendChild(d); Sound.swell && Sound.swell();
+      const end = () => { d.remove(); res(); };
+      setTimeout(end, 1500); d.onclick = end;
+    });
+  }
+  return { render, modal, briefing, final, toast, pops, stamp, yearFlip };
 })();
 
 /* ====== 起動 ====== */
@@ -384,6 +442,7 @@ const UI = (() => {
       <p><b>■ 二人の掟</b>　弟子は常にただ一人。ほかに暗黒面へ引き入れた者は「手駒（弟子の予備）」となり、弟子が斃れたときにだけ昇格できます。シスは自分で考えて動き、勅命を与えれば最優先で従います。</p>
       <p><b>■ 人事</b>　副議長（宰相）・密偵頭（保安局長）・軍司令官・兵器開発局長・グランド・モフ。人物ごとに<b>武勇・統率・政略・謀略・技術</b>の能力があり、適材適所が効きます。野心家に軍を任せるとクーデターの危険も。</p>
       <p><b>■ 外交</b>　通商連合・銀行グループ・ハット・クワット・ウーキー・モン・カラマリ。友好・同盟なら毎年恩恵、敵対すれば害。</p>
+      <p><b>■ 自らの手で</b>　演説・誘惑・粛清・暗殺・着陸・砲撃などでは<b>操作ミニゲーム</b>が始まります（長押し・タップ・スワイプ）。腕前が結果を左右します。画面上の🎮で入/切できます。</p>
       <p><b>■ 行幸</b>　銀河図から惑星やデス・スターを訪れると、<b>皇帝到着の儀</b>が行われます。</p>
       <p><b>■ 敗北</b>　正体露見、失脚、戦争敗北、財政破綻、クーデター、裏切り、銀河内乱、帝国崩壊、戦死……各時代に破滅が潜みます。</p>
       <p class="dim">データはブラウザに自動保存されます。URLに <code>?fast</code> を付けるとムービーを省略できます。</p></div>

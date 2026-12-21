@@ -237,7 +237,7 @@ const EVENTS = [
     text: '「パルパティーン。あなたがシス卿であることは判明している。元老院の名において逮捕する」<br><br>ジェダイ・マスターたちがライトセーバーを起動した──!',
     choices: () => [
       { label: 'フォースの稲妻で応戦する', run: async () => {
-        Sound.zap();
+        const ls = await MG.lightning({ foe: 'ジェダイ・マスターたち', portrait: 'jedi', title: '正体露見 ─ 応戦' });
         if (S.anakin.corruption >= 70 && !S.flags.vader && S.flags.anakinMet) {
           S.flags.vader = true; S.res.exposure = 50; hurt(15);
           const ap = apprentice(); if (ap) ap.ambition += 10;
@@ -245,7 +245,7 @@ const EVENTS = [
           return 'あわや敗北というその時、アナキンが駆け込み、ジェダイ・マスターの腕を斬り落とした。<br>陛下はマスターを窓の外へ吹き飛ばした。<b>アナキンは陛下の前に跪いた。</b><br>' + r;
         }
         const g = S.guarded ? act(S.guarded) : apprentice();
-        const E = S.res.darkside + S.res.health / 4 + R(0, 40) + (g ? g.s.force / 4 : 0), J = 100 + R(0, 30);
+        const E = S.res.darkside + S.res.health / 4 + R(0, 40) + (g ? g.s.force / 4 : 0) + (ls - 0.5) * 60, J = 100 + R(0, 30);
         if (E >= J) { S.res.exposure = 70; S.jedi.count -= 4; hurt(25); return `陛下${g ? 'と' + dn(g) : ''}はジェダイ・マスターたちを葬り去った。しかし代償は小さくない（健康 -25）。疑念は依然として高い。`; }
         S.over = true; S.cause = 'exposed'; return null;
       } },
@@ -254,9 +254,9 @@ const EVENTS = [
   { id: 'yoda_duel', once: true, prio: 90, cond: () => S.flags.order66 && S.flags.empire, portrait: 'yoda', speaker: 'グランド・マスター・ヨーダ', title: '元老院の決闘',
     text: '「暗黒卿よ、お前の支配もここまでじゃ」<br><br>小さなジェダイ・マスターが、元老院議事堂に姿を現した。',
     choices: [
-      { label: '自ら迎え撃つ', desc: '暗黒面と健康が勝負を分ける', run: () => {
-        Sound.zap(); const y = master('yoda');
-        const E = S.res.darkside + S.res.health / 4 + R(0, 40), J = y.power + R(0, 30);
+      { label: '自ら迎え撃つ', desc: '暗黒面と健康、そして稲妻の腕が勝負を分ける', run: async () => {
+        const ls = await MG.lightning({ foe: 'ヨーダ', portrait: 'yoda', title: '元老院の決闘' }); const y = master('yoda');
+        const E = S.res.darkside + S.res.health / 4 + R(0, 40) + (ls - 0.5) * 60, J = y.power + R(0, 30);
         y.found = false; y.loc = 'dagobah';
         if (E >= J) { y.power -= 10; return fx({ fear: 6 }, '激闘の末、ヨーダは手傷を負って逃走した（ヨーダの力 -10）。'); }
         hurt(25); return fx({ support: -5 }, '陛下は議場から叩き落とされた。辛くも命は拾ったが、ヨーダは姿を消した（健康 -25）。');
@@ -373,7 +373,7 @@ const EVENTS = [
     text: () => S.guarded && act(S.guarded) ? `暗殺者が宮殿に侵入しましたが、${dn(act(S.guarded))}がこれを斬り伏せました。` : '何者かが放った暗殺者が、陛下の寝所に迫っております!',
     choices: () => S.guarded && act(S.guarded) ? [{ label: '「よくやった」と褒めてつかわす', desc: '護衛の忠誠 +5', run: () => { act(S.guarded).loyalty += 5; return '護衛は誇らしげに頭を垂れた。'; } }]
       : [
-        { label: 'フォースの稲妻で迎え撃つ', desc: '健康 -6 / 恐怖 +5', run: () => { Sound.zap(); hurt(6); return fx({ fear: 5, darkside: 2 }, '暗殺者は黒焦げとなって崩れ落ちた。'); } },
+        { label: 'フォースの稲妻で迎え撃つ', desc: '腕次第で無傷 / 恐怖 +5', run: async () => { const ls = await MG.lightning({ foe: '暗殺者', portrait: 'rebel', title: '寝所の暗殺者' }); const h = Math.round((1 - ls) * 10); hurt(h); return fx({ fear: 5, darkside: 2 }, `暗殺者は黒焦げとなって崩れ落ちた${h ? `（健康 -${h}）` : '。陛下は傷ひとつ負わなかった'}。`); } },
         { label: '近衛兵を盾にする', desc: '恐怖 -2', run: () => fx({ fear: -2 }, '近衛兵が身代わりとなった。') },
       ] },
   { id: 'r_tribute', cond: () => S.flags.chancellor, portrait: 'officer', speaker: '星系総督', title: '献上品',
