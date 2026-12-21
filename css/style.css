@@ -401,3 +401,14 @@ svg [data-at] { transition: opacity .25s; }
 body.zapflash::after { content: ''; position: fixed; inset: 0; z-index: 1400; pointer-events: none; background: radial-gradient(circle, rgba(200,170,255,.5), rgba(90,40,200,.25)); animation: zf .35s; }
 @keyframes zf { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
 .m-status h3:first-child { margin-top: 4px; }
+/* ---- 近衛兵 ---- */
+.gcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.gcard { border: 1px solid #3a1a1e; border-radius: 8px; padding: 10px; background: linear-gradient(#170a0e, #0d0d12); margin-bottom: 8px; }
+.gcard.emp { border-color: #8a1f24; box-shadow: 0 0 14px rgba(196,22,28,.2); }
+.gcard-h { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; } .gcard-h svg { width: 46px; height: 55px; flex: none; border-radius: 4px; }
+.grow { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid #221a20; flex-wrap: wrap; }
+.grow:first-child { border-top: 0; }
+.gname { color: #f0c0b0; min-width: 6em; } .gstat { font-size: 12px; } .gstat b { font-size: 14px; }
+.grow select { margin-left: auto; max-width: 52%; background: #111; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 4px; }
+.app-btns .btn.grandb { width: auto; flex: 1; }
+@media (max-width: 760px) { .gcards { grid-template-columns: 1fr; } .grow select { max-width: 100%; width: 100%; margin-left: 0; } }

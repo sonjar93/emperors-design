@@ -14,6 +14,15 @@ const Art = (() => {
       <circle cx="43" cy="60.5" r="1" fill="#600"/><circle cx="57" cy="60.5" r="1" fill="#600"/>
       <path d="M39 66q3 3 6 1M61 66q-3 3-6 1M41 72q9 5 18 0M44 80q6 3 12 0M36 62q-1 6 2 10M64 62q1 6-2 10" stroke="#6a5a50" fill="none" stroke-width="1"/>
       <path d="M46 76q4 2 8 0" stroke="#3a2020" fill="none" stroke-width="1.5"/>`,
+    guard: `
+      <rect width="100" height="120" fill="#120406"/>
+      <circle cx="50" cy="55" r="46" fill="#3a0608" opacity=".55"/>
+      <path d="M50 10C30 10 22 30 22 52L12 120H88L78 52C78 30 70 10 50 10Z" fill="#9a1016" stroke="#5a0608"/>
+      <path d="M50 16C38 16 33 30 34 46C35 64 42 74 50 76C58 74 65 64 66 46C67 30 62 16 50 16Z" fill="#b3141c"/>
+      <path d="M38 40H62L60 48H40Z" fill="#111"/>
+      <path d="M30 70L50 80L70 70L74 120H26Z" fill="#7a0a10"/>
+      <path d="M50 80V120" stroke="#5a0608" stroke-width="2"/>
+      <path d="M84 30V120" stroke="#666" stroke-width="3"/><path d="M80 30H88L84 18Z" fill="#888"/>`,
     secretary: `
       <rect width="100" height="120" fill="#0d0c12"/>
       <path d="M50 8C26 8 16 34 16 62L8 120H92L84 62C84 34 74 8 50 8Z" fill="#8a8796" stroke="#5a5866"/>

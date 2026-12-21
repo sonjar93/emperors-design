@@ -29,11 +29,84 @@ function newState() {
     people, heir: null,
     seen: {}, cooldown: {}, queue: [],
     reports: [], log: [], guarded: null, over: false, cause: null, recruited: 0,
+    guards: [], guardSeq: 0,
   };
 }
 function initPeople() {
   const m = P('maul'); m.status = 'active'; m.role = 'apprentice'; m.wasApprentice = true;
   P('amedda').status = 'candidate'; P('pestage').status = 'candidate';
+  for (let i = 0; i < 2; i++) { const g = makeGuard(0); g.skill = R(44, 58); g.assign = 'emperor'; S.guards.push(g); }
+}
+
+/* ====== 近衛兵（ロイヤル・ガード） ====== */
+const GUARD_A = ['カ', 'ヴォ', 'ザル', 'ドレ', 'ケス', 'ラン', 'トル', 'マル', 'ベイ', 'グラ', 'シェ', 'ノル', 'ハル', 'イェ', 'ロウ', 'ゼン'];
+const GUARD_B = ['ディン', 'レク', 'ヴァン', 'ゴス', 'リス', 'ダル', 'セル', 'クス', 'ノア', 'ガン', 'ティス', 'ロン', 'メル', 'ヴィス'];
+function guardTitle() { return S.flags.empire ? 'ロイヤル・ガード' : S.flags.chancellor ? '元老院衛兵' : '警護官'; }
+/* 陛下の近衛兵の定員：時代とともに増える */
+function empCap() { return S.flags.empire ? 8 : S.flags.emergency ? 6 : S.flags.chancellor ? 4 : 2; }
+function guardsOf(owner) { return S.guards.filter(g => g.alive && g.assign === owner); }
+/* 重要人物につけられる人数は「陛下の近衛兵の数より少ない」 */
+function personCap() { return Math.max(0, guardsOf('emperor').length - 1); }
+function guardPower(owner) { return Math.round(guardsOf(owner).reduce((t, g) => t + g.skill * (0.6 + g.loyalty / 250), 0)); }
+function makeGuard(lv) {
+  return { id: 'g' + (++S.guardSeq), name: GUARD_A[R(0, GUARD_A.length - 1)] + GUARD_B[R(0, GUARD_B.length - 1)],
+    skill: Math.min(99, R(40, 72) + lv), loyalty: R(60, 96), since: S.year, assign: null, alive: true };
+}
+function guardable() { return S.people.filter(p => p.role && (p.status === 'active' || p.status === 'wounded') && (p.role !== 'official' || p.post)); }
+function ownerName(o) { if (o === 'emperor') return '陛下'; if (!o) return '予備'; const p = P(o); return p ? dn(p) : '予備'; }
+function assignGuard(g, owner) {
+  if (owner === 'dismiss') { g.alive = false; g.assign = null; return null; }
+  if (owner === 'emperor' && g.assign !== 'emperor' && guardsOf('emperor').length >= empCap()) return `陛下の${guardTitle()}は定員（${empCap()}人）に達している`;
+  if (owner && owner !== 'emperor') {
+    const cap = personCap() - (g.assign === 'emperor' ? 1 : 0);
+    if (guardsOf(owner).filter(x => x !== g).length >= cap) return `重要人物の護衛は陛下の${guardTitle()}より少なく（現在の上限 ${Math.max(0, cap)}人）`;
+  }
+  g.assign = owner || null; guardCleanup(); return null;
+}
+/* 守る相手がいなくなった・上限を超えた護衛は予備へ */
+function guardCleanup() {
+  const ok = new Set(guardable().map(p => p.id));
+  for (const g of S.guards) if (g.alive && g.assign && g.assign !== 'emperor' && !ok.has(g.assign)) g.assign = null;
+  const cap = personCap();
+  for (const id of ok) guardsOf(id).sort((a, b) => a.skill - b.skill).slice(0, Math.max(0, guardsOf(id).length - cap)).forEach(g => g.assign = null);
+  S.guards = S.guards.filter(g => g.alive);
+}
+/* 強い者から陛下へ、残りを重要人物へ配る */
+function autoArrange() {
+  const all = S.guards.filter(g => g.alive).sort((a, b) => b.skill - a.skill);
+  all.forEach(g => g.assign = null);
+  all.slice(0, empCap()).forEach(g => g.assign = 'emperor');
+  const cap = personCap();
+  const prio = guardable().sort((a, b) => score(b) - score(a));
+  function score(p) { return (S.heir === p.id ? 100 : 0) + (p.role === 'apprentice' ? 80 : p.role === 'agent' ? 40 : 0) + ({ military: 60, vice: 55, intel: 50, moff: 45, weapons: 40 }[p.post] || 0); }
+  let rest = all.slice(empCap());
+  for (let round = 0; round < cap && rest.length; round++) for (const p of prio) { if (!rest.length) break; if (guardsOf(p.id).length <= round) rest.shift().assign = p.id; }
+}
+/* 護衛が倒れる */
+function guardLoss(owner, n = 1) {
+  const gs = guardsOf(owner).sort(() => Math.random() - .5).slice(0, n);
+  gs.forEach(g => { g.alive = false; });
+  guardCleanup();
+  return gs.map(g => g.name).join('・');
+}
+/* 刺客：重要人物への暗殺未遂（護衛がいれば命を落としにくい） */
+function hitAttempt(rep) {
+  const ts = guardable().filter(p => p.status === 'active');
+  if (!ts.length) return;
+  const base = (S.flags.chancellor ? 0.1 : 0.03) + (S.rebels.active && !S.rebels.crushed ? 0.1 : 0) + (!S.flags.order66 && S.flags.chancellor ? 0.04 : 0);
+  if (Math.random() > base) return;
+  const t = ts[R(0, ts.length - 1)];
+  const foe = S.rebels.active && !S.rebels.crushed ? '反乱同盟の刺客' : !S.flags.order66 ? 'ジェダイの密偵' : '賞金稼ぎ';
+  const atk = R(50, 100), gp = guardPower(t.id), gs = guardsOf(t.id);
+  const def = (t.kind === 'force' ? t.s.force : t.s.command / 3) + gp / 1.4 + R(0, 30);
+  if (def >= atk + R(0, 20)) {
+    if (gs.length) { const g = gs.sort((a, b) => b.skill - a.skill)[0]; g.skill = Math.min(99, g.skill + 2); rep.push(`🛡 ${foe}が${dn(t)}を襲った。護衛の${guardTitle()}<b>${g.name}</b>が刺客を斬り伏せた（${g.name}の武勇 +2）`); }
+    else rep.push(`${foe}が${dn(t)}を襲ったが、${dn(t)}は自ら刺客を退けた`);
+    return;
+  }
+  if (gs.length) { const n = guardLoss(t.id, 1); if (t.kind === 'force') { t.status = 'wounded'; t.back = S.year + 1; } rep.push(`🛡 ${foe}が${dn(t)}を襲撃！ 護衛の<b>${n}</b>が身を挺して盾となり、命を落とした。${dn(t)}は${t.kind === 'force' ? '負傷したが' : ''}生き延びた`); return; }
+  if (t.kind === 'force' && Math.random() < 0.65) { t.status = 'wounded'; t.back = S.year + 1; rep.push(`⚠ ${foe}が${dn(t)}を襲撃！ ${dn(t)}は深手を負った（護衛がいれば防げたかもしれない）`); return; }
+  kill(t); rep.push(`✝ ${foe}により<b>${dn(t)}</b>${t.post ? `（${POSTS[t.post].name()}）` : ''}が暗殺された……。護衛をつけていれば──`);
 }
 
 /* ---- 補助 ---- */
@@ -77,6 +150,7 @@ function inService() { return S.people.filter(p => p.role && p.status === 'activ
 function kill(p) {
   p.status = 'dead'; p.post = null;
   if (S.heir === p.id) S.heir = null;
+  if (S.guards) guardCleanup();
 }
 /* シスとして迎える。弟子の座が空いていなければ手駒（予備）となる */
 function recruitSith(id, role) {
@@ -101,7 +175,10 @@ function duel(a, m, mult) {
     return `★ ${dn(a)}はジェダイ・マスター${m.name}を討ち果たした！（恐怖 +5）`;
   }
   m.found = false;
-  if (mp - ap > 25 && Math.random() < 0.35) { kill(a); return `✝ ${dn(a)}は${m.name}との決闘に敗れ、命を落とした……`; }
+  if (mp - ap > 25 && Math.random() < 0.35) {
+    if (guardsOf(a.id).length) { const n = guardLoss(a.id, 1); a.status = 'wounded'; a.back = S.year + 1; return `${dn(a)}は${m.name}に敗れ、止めを刺されかけた──だが護衛の<b>${n}</b>が身代わりとなって斃れ、${dn(a)}は負傷しつつも生還した`; }
+    kill(a); return `✝ ${dn(a)}は${m.name}との決闘に敗れ、命を落とした……`;
+  }
   a.status = 'wounded'; a.back = S.year + 1;
   return `${dn(a)}は${m.name}に敗れて負傷し、${m.name}は再び姿を消した`;
 }
@@ -222,12 +299,28 @@ function plotStrike(a) {
   if (a.role === 'official') {
     if (a.post === 'military' && a.s.command >= 65) {
       const g = S.guarded ? act(S.guarded) : apprentice();
-      const chance = 0.35 + S.res.fear / 400 + (g ? g.s.force / 250 : 0) + (S.res.darkside / 400);
-      if (Math.random() < chance) { kill(a); add('military', -15); return `✝ ${a.name}が軍を率いて宮殿を包囲した！ しかし${g ? dn(g) + 'と' : ''}近衛兵が反乱を鎮圧し、${a.name}は処刑された（軍事力 -15）。`; }
+      const chance = 0.35 + S.res.fear / 400 + (g ? g.s.force / 250 : 0) + (S.res.darkside / 400) + guardPower('emperor') / 900;
+      if (Math.random() < chance) { kill(a); add('military', -15); return `✝ ${a.name}が軍を率いて宮殿を包囲した！ しかし${g ? dn(g) + 'と' : ''}${guardTitle()}が反乱を鎮圧し、${a.name}は処刑された（軍事力 -15）。`; }
       S.over = true; S.cause = 'coup'; S.traitor = a.name; return `${a.name}の軍が宮殿を制圧した──`;
     }
     kill(a); add('credits', -40); add('intel', -10);
     return `⚠ ${a.name}は機密と国庫の金を持ち出して逃亡した（財源 -40 / 諜報 -10）。`;
+  }
+  // 陛下がその者につけていた護衛は、陛下への忠誠から謀反を阻もうとする
+  const watch = guardsOf(a.id).filter(x => x.loyalty >= 70);
+  if (watch.length && Math.random() < 0.25 * watch.length) {
+    const n = guardLoss(a.id, 1); a.status = 'wounded'; a.back = S.year + 2; a.plotting = false;
+    return `🛡 ${dn(a)}が謀反に動いた瞬間、陛下がつけていた護衛の<b>${n}</b>が主に刃を向けて阻んだ。${n}は斃れたが、${dn(a)}は深手を負い、企ては潰えた`;
+  }
+  const eg = guardsOf('emperor');
+  if (eg.length) {
+    const gp = guardPower('emperor');
+    if (Math.random() < gp / (gp + a.s.force * 2.2)) {
+      const lost = Math.random() < 0.6 ? guardLoss('emperor', Math.min(eg.length, R(1, 2))) : '';
+      if (Math.random() < 0.5) { kill(a); return `🛡 ${dn(a)}が玉座へ迫った！ ${guardTitle()}が立ちはだかり、謀反人を討ち取った${lost ? `（${lost}が殉職）` : ''}`; }
+      a.status = 'wounded'; a.back = S.year + 2; a.loyalty = Math.max(0, a.loyalty - 10);
+      return `🛡 ${dn(a)}が玉座へ迫ったが、${guardTitle()}に阻まれて手傷を負い退いた${lost ? `（${lost}が殉職）` : ''}`;
+    }
   }
   const g = S.guarded && S.guarded !== a.id ? act(S.guarded) : null;
   if (g) {
@@ -267,6 +360,7 @@ async function endTurn() {
   busy = true; quietPops = true;
   const rep = [];
   S.guarded = null;
+  guardCleanup();
   for (const a of S.people) if (a.status === 'wounded' && S.year + 1 >= a.back) { a.status = 'active'; rep.push(`${dn(a)}が療養から復帰した`); }
   const sith = siths().sort((x, y) => (y.directive === 'guard') - (x.directive === 'guard'));
   for (const a of sith) if (a.status === 'active') rep.push(actSith(a));
@@ -323,6 +417,17 @@ async function endTurn() {
     S.year++; S.age++; S.turn++;
     S.res.health = Math.max(0, Math.min(maxHealth(), S.res.health - agingDecline()));
     if (S.res.health <= 0 && !S.cause) S.cause = 'age';
+    // 近衛兵の維持費と鍛錬
+    const ng = S.guards.filter(g => g.alive).length;
+    if (ng) {
+      const up = ng * 3;
+      if (S.res.credits >= up) { S.res.credits -= up; rep.push(`${guardTitle()}${ng}名の維持費 -${up}`); }
+      else { S.guards.forEach(g => g.loyalty = Math.max(0, g.loyalty - 8)); rep.push(`⚠ ${guardTitle()}の俸給が払えない（忠誠 -8）`); }
+      S.guards.forEach(g => { if (g.assign && S.year - g.since < 12 && Math.random() < 0.5) g.skill = Math.min(99, g.skill + 1); if (S.year - g.since >= 18 && Math.random() < 0.3) g.skill -= 2; });
+      const old = S.guards.filter(g => g.alive && g.skill < 30); old.forEach(g => { g.alive = false; rep.push(`${guardTitle()}${g.name}が老いて退役した`); });
+    }
+    hitAttempt(rep);
+    guardCleanup();
     appearTick(rep);
     drift(rep);
     S.ap = S.apMax;
@@ -668,7 +773,7 @@ const ACTIONS = [
     show: () => S.flags.ds2 === 1 && S.rebels.active && !S.rebels.crushed && !S.flags.endorDone,
     req: () => S.ds2.progress >= 60 ? null : `第二デス・スター建造60%以上が必要（現在${S.ds2.progress}%）`,
     run: async () => endorTrap() },
-  { id: 'doctrine', name: '国家方針の転換', icon: '🧭', desc: () => `現在：${S.doctrine ? DOCTRINES[S.doctrine].name : '未定'}`, show: () => S.flags.empire,
+  { id: 'doctrine', name: '国家方針の転換', icon: '🧭', modal: true, desc: () => `現在：${S.doctrine ? DOCTRINES[S.doctrine].name : '未定'}`, show: () => S.flags.empire,
     run: async () => {
       const keys = Object.keys(DOCTRINES);
       const i = await UI.modal({ portrait: 'secretary', speaker: '侍従官スライ・ムーア', title: '国家方針', body: '帝国をいかに統べるか、お定めください。', choices: [...keys.map(k => ({ label: DOCTRINES[k].name + (S.doctrine === k ? '（現行）' : ''), desc: DOCTRINES[k].desc })), { label: '変えない' }] });
@@ -697,6 +802,8 @@ const ACTIONS = [
     run: async () => { if (S.rebels.active) { S.rebels.strength = Math.max(0, S.rebels.strength - 5); S.rebels.anger += 10; } return fx({ fear: 10, support: -4 }, '反乱勢力 -5 / 怒り +10'); } },
   { id: 'inquisitors', name: '尋問官部隊の創設', icon: '⛧', cost: 60, desc: 'ジェダイ狩りの専門部隊を組織し、毎年自動で残党を狩らせる。', show: () => S.flags.order66 && !S.flags.inquisitors,
     run: async () => { S.flags.inquisitors = true; return '尋問官部隊が創設された。毎年ジェダイの残党を自動で狩り立てる。'; } },
+  { id: 'guardtrial', name: () => `${guardTitle()}の選抜`, icon: '🛡', cost: 30, modal: true, desc: () => `御前試合で腕利きを選び、${guardTitle()}に加える。陛下の${guardTitle()}：${guardsOf('emperor').length}/${empCap()}人`, show: () => true,
+    run: async () => guardTrial() },
   { id: 'seek', name: '素質ある者を探す', icon: '✧', cost: 50, desc: 'フォースに敏感な者を銀河中から探し出す（見つかった者は暗黒面に引き入れられる）。',
     show: () => S.flags.empire && S.recruited < NEW_SITH.length && !S.people.some(p => p.status === 'candidate' && p.kind === 'force'), req: () => S.res.intel >= 30 ? null : '諜報30以上が必要',
     run: async () => {
@@ -707,6 +814,30 @@ const ACTIONS = [
       add('intel', -10); return `素質ある若者<b>${name}</b>を見出した。「シスの系譜」から暗黒面に引き入れられる。`;
     } },
 ];
+async function guardTrial() {
+  const lv = S.flags.empire ? 16 : S.flags.chancellor ? 8 : 0;
+  const cands = Array.from({ length: 4 }, () => makeGuard(lv));
+  const hired = [];
+  while (true) {
+    const left = cands.filter(c => !hired.includes(c));
+    const eg = guardsOf('emperor'), weak = eg.slice().sort((a, b) => a.skill - b.skill)[0];
+    const plan = c => eg.length < empCap() ? `陛下の${guardTitle()}に加える` : weak && c.skill > weak.skill ? `陛下の護衛の${weak.name}（武勇${weak.skill}）と入れ替え、${weak.name}は予備へ` : '予備として採用（重要人物の護衛に回せる）';
+    const i = await UI.modal({ portrait: 'guard', speaker: '近衛隊長', title: `${guardTitle()}の選抜 ─ 御前試合`,
+      body: `御前試合を勝ち抜いた者たちです。採用するたびに支度金として財源10がかかり、毎年1人あたり財源3の俸給が必要です。<br>陛下の${guardTitle()}：<b>${eg.length}/${empCap()}人</b>　重要人物への護衛の上限：<b>${personCap()}人</b>（陛下の護衛より少なく）`,
+      choices: [...left.map(c => ({ label: `${c.name}　武勇 ${c.skill} ／ 忠誠 ${c.loyalty}`, desc: S.res.credits >= 10 ? plan(c) : '財源が足りない' })), { label: hired.length ? '選抜を終える' : '誰も採らない' }] });
+    if (i >= left.length) break;
+    const c = left[i];
+    if (S.res.credits < 10) { UI.toast('財源が足りない'); continue; }
+    add('credits', -10); hired.push(c); S.guards.push(c);
+    if (eg.length < empCap()) c.assign = 'emperor';
+    else if (weak && c.skill > weak.skill) { weak.assign = null; c.assign = 'emperor'; }
+    else c.assign = null;
+    Sound.stomp();
+  }
+  guardCleanup();
+  if (!hired.length) return '今回は誰も採用されなかった。';
+  return `${hired.map(c => `<b>${c.name}</b>（武勇${c.skill}）`).join('、')}が${guardTitle()}に加わった。<br>予備の者は「近衛兵」画面から弟子や重臣の護衛につけられます（「自動編成」も可）。`;
+}
 function nextBase(exclude) {
   const order = ['yavin', 'hoth', 'endor', 'dagobah', 'kashyyyk'];
   const c = order.filter(id => id !== exclude && planet(id) && !planet(id).destroyed);
@@ -727,7 +858,7 @@ async function doAction(id) {
   busy = true;
   Sound.click();
   S.ap -= 1; if (a.cost) add('credits', -a.cost);
-  if (!a.grand) UI.stamp();
+  if (!a.grand && !a.modal) UI.stamp();
   try {
     const res = await a.run();
     if (res) log(`【${actionName(a)}】${res}`, a.grand ? 'grand' : '');
@@ -872,7 +1003,8 @@ async function endorTrap() {
   await Cine.card([{ text: '森の衛星で、シールド発生装置が破壊された──' }, { text: '反乱軍の戦闘機が、第二デス・スターの内部へ突入していく。' }, { text: '第二デス・スター、爆散。', cls: 'big red' }], { glow: '#ff6a00', sound: Sound.boom });
   S.flags.ds2 = 3; S.rebels.strength = Math.min(99, S.rebels.strength + 20); add('military', -25);
   const g = siths()[0];
-  if (g || Math.random() < 0.5) { hurt(25); return `陛下は${g ? dn(g) + 'に守られ' : '近衛兵と共に'}脱出艇で辛くも脱出した（健康 -25 / 反乱勢力 +20 / 軍事力 -25）。`; }
+  const eg = guardsOf('emperor').length;
+  if (g || Math.random() < 0.3 + eg * 0.1) { hurt(25); const lost = eg ? guardLoss('emperor', Math.min(eg, 2)) : ''; return `陛下は${g ? dn(g) + 'に守られ' : guardTitle() + 'と共に'}脱出艇で辛くも脱出した（健康 -25 / 反乱勢力 +20 / 軍事力 -25）${lost ? `。殿を務めた${lost}は戻らなかった` : ''}。`; }
   S.over = true; S.cause = 'endor'; return null;
 }
 
@@ -936,4 +1068,4 @@ async function naturalDeath() {
 
 /* ---- 保存 ---- */
 function save() { if (S && !S.over) try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { } }
-function load() { try { const d = localStorage.getItem(SAVE_KEY); return d ? JSON.parse(d) : null; } catch (e) { return null; } }
+function load() { try { const d = localStorage.getItem(SAVE_KEY); const s = d ? JSON.parse(d) : null; if (s && !s.guards) { s.guards = []; s.guardSeq = 0; } return s; } catch (e) { return null; } }

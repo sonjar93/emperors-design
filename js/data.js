@@ -245,8 +245,9 @@ const EVENTS = [
           return 'あわや敗北というその時、アナキンが駆け込み、ジェダイ・マスターの腕を斬り落とした。<br>陛下はマスターを窓の外へ吹き飛ばした。<b>アナキンは陛下の前に跪いた。</b><br>' + r;
         }
         const g = S.guarded ? act(S.guarded) : apprentice();
-        const E = S.res.darkside + S.res.health / 4 + R(0, 40) + (g ? g.s.force / 4 : 0) + (ls - 0.5) * 60, J = 100 + R(0, 30);
-        if (E >= J) { S.res.exposure = 70; S.jedi.count -= 4; hurt(25); return `陛下${g ? 'と' + dn(g) : ''}はジェダイ・マスターたちを葬り去った。しかし代償は小さくない（健康 -25）。疑念は依然として高い。`; }
+        const E = S.res.darkside + S.res.health / 4 + R(0, 40) + (g ? g.s.force / 4 : 0) + (ls - 0.5) * 60 + guardPower('emperor') / 15, J = 100 + R(0, 30);
+        const gl = guardsOf('emperor').length ? guardLoss('emperor', Math.min(2, guardsOf('emperor').length)) : '';
+        if (E >= J) { S.res.exposure = 70; S.jedi.count -= 4; hurt(25); return `陛下${g ? 'と' + dn(g) : ''}${gl ? `と${guardTitle()}` : ''}はジェダイ・マスターたちを葬り去った${gl ? `（${gl}が殉職）` : ''}。しかし代償は小さくない（健康 -25）。疑念は依然として高い。`; }
         S.over = true; S.cause = 'exposed'; return null;
       } },
     ] },
@@ -370,11 +371,12 @@ const EVENTS = [
       { label: '忠実な議員を使い圧力をかける', desc: '財源 -20 / 疑念 -12', cond: () => S.res.credits >= 20, run: () => fx({ credits: -20, exposure: -12 }) },
     ] },
   { id: 'r_assassin', cond: () => S.turn > 2, ...SEC, title: '暗殺者の影',
-    text: () => S.guarded && act(S.guarded) ? `暗殺者が宮殿に侵入しましたが、${dn(act(S.guarded))}がこれを斬り伏せました。` : '何者かが放った暗殺者が、陛下の寝所に迫っております!',
+    text: () => S.guarded && act(S.guarded) ? `暗殺者が宮殿に侵入しましたが、${dn(act(S.guarded))}がこれを斬り伏せました。` : guardPower('emperor') >= 150 ? `暗殺者が宮殿に侵入しましたが、${guardTitle()}がこれを討ち取りました。陛下の寝所に近づくことすらできなかったようです。` : '何者かが放った暗殺者が、陛下の寝所に迫っております!',
     choices: () => S.guarded && act(S.guarded) ? [{ label: '「よくやった」と褒めてつかわす', desc: '護衛の忠誠 +5', run: () => { act(S.guarded).loyalty += 5; return '護衛は誇らしげに頭を垂れた。'; } }]
+      : guardPower('emperor') >= 150 ? [{ label: '「よくやった」', desc: `${guardTitle()}の忠誠 +5`, run: () => { guardsOf('emperor').forEach(g => g.loyalty = Math.min(100, g.loyalty + 5)); return `${guardTitle()}は無言で一礼した。`; } }]
       : [
         { label: 'フォースの稲妻で迎え撃つ', desc: '腕次第で無傷 / 恐怖 +5', run: async () => { const ls = await MG.lightning({ foe: '暗殺者', portrait: 'rebel', title: '寝所の暗殺者' }); const h = Math.round((1 - ls) * 10); hurt(h); return fx({ fear: 5, darkside: 2 }, `暗殺者は黒焦げとなって崩れ落ちた${h ? `（健康 -${h}）` : '。陛下は傷ひとつ負わなかった'}。`); } },
-        { label: '近衛兵を盾にする', desc: '恐怖 -2', run: () => fx({ fear: -2 }, '近衛兵が身代わりとなった。') },
+        { label: '近衛兵を盾にする', desc: guardsOf('emperor').length ? `${guardTitle()}1名が犠牲になる` : '恐怖 -2', run: () => { if (guardsOf('emperor').length) { const n = guardLoss('emperor', 1); return `${guardTitle()}の${n}が身代わりとなって斃れた。`; } return fx({ fear: -2 }, '衛兵が身代わりとなった。'); } },
       ] },
   { id: 'r_tribute', cond: () => S.flags.chancellor, portrait: 'officer', speaker: '星系総督', title: '献上品',
     text: '辺境の星系総督が、莫大な献上品を携えて謁見を願い出ております。',

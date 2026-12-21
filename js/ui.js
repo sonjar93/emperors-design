@@ -68,7 +68,7 @@ const UI = (() => {
   }
 
   function renderTabs() {
-    const T = [['throne', '玉座の間'], ...(isMobile() ? [['status', '情勢']] : []), ['map', '銀河図・行幸'], ['sith', 'シスの系譜'], ['staff', '人事'], ['diplo', '外交'], ['plan', '大計画'], ...(isMobile() ? [['log', '報告']] : []), ['chronicle', '年代記']];
+    const T = [['throne', '玉座の間'], ...(isMobile() ? [['status', '情勢']] : []), ['map', '銀河図・行幸'], ['sith', 'シスの系譜'], ['guard', '近衛兵'], ['staff', '人事'], ['diplo', '外交'], ['plan', '大計画'], ...(isMobile() ? [['log', '報告']] : []), ['chronicle', '年代記']];
     $('tabs').innerHTML = T.map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.k; Sound.click(); render(); });
   }
@@ -96,6 +96,7 @@ const UI = (() => {
       r.push(`軍事力110と忠実な軍司令官で<b>軍事クーデター</b>（現在 ${S.res.military}）`);
       return '帝国への道をお選びください。<br>・' + r.join('<br>・');
     }
+    if (guardsOf('emperor').length < empCap() - 2 && S.res.credits >= 60) return `陛下の${guardTitle()}が手薄です（${guardsOf('emperor').length}/${empCap()}人）。<b>「近衛兵」</b>から選抜を行い、身辺を固めなさいませ。余った者は弟子や重臣の護衛に。`;
     const empty = Object.keys(POSTS).filter(k => POSTS[k].avail() && !holder(k));
     if (empty.length && postCandidates().some(p => !p.post)) return `空席の要職があります（${empty.map(k => POSTS[k].name()).join('、')}）。<b>「人事」</b>で任命を。`;
     const hostile = S.factions.filter(x => x.rel <= 20);
@@ -146,7 +147,8 @@ const UI = (() => {
     else outside = `<rect width="1000" height="260" fill="url(#tsdusk)"/><g opacity=".5">${st.split('/>').slice(0, 30).join('/>')}/></g>
       <g fill="#14101c">${Array.from({ length: 22 }, (_, i) => `<rect x="${i * 48 - 10}" y="${120 + ((i * 37) % 70)}" width="${30 + (i * 13) % 20}" height="200"/>`).join('')}</g>
       <g stroke="#ffcf80" stroke-width="2" class="ts-traffic"><line x1="0" y1="110" x2="1000" y2="104"/><line x1="1000" y1="140" x2="0" y2="150" stroke="#9fd0ff"/><line x1="0" y1="175" x2="1000" y2="168"/></g>`;
-    const guards = emp ? `<g fill="#9a1016"><path d="M150 260 L160 150 Q170 128 180 150 L190 260 Z"/><path d="M810 260 L820 150 Q830 128 840 150 L850 260 Z"/></g><g stroke="#555" stroke-width="3"><line x1="196" y1="130" x2="196" y2="260"/><line x1="856" y1="130" x2="856" y2="260"/></g>` : '';
+    const gx = [150, 810, 70, 890, 230, 730].slice(0, Math.min(6, guardsOf('emperor').length));
+    const guards = `<g fill="${emp ? '#9a1016' : f.chancellor ? '#2a3a6a' : '#2a2a30'}">${gx.map(x => `<path d="M${x} 260 L${x + 10} 150 Q${x + 20} 128 ${x + 30} 150 L${x + 40} 260 Z"/>`).join('')}</g><g stroke="#555" stroke-width="3">${gx.map(x => `<line x1="${x + 46}" y1="130" x2="${x + 46}" y2="260"/>`).join('')}</g>`;
     const cap = emp ? (S.flags.ds2 === 1 ? '第二デス・スター ─ 玉座の間' : '帝都コルサント ─ 皇宮 玉座の間') : f.chancellor ? '最高議長執務室' : 'パルパティーン議員 私邸';
     return `<div class="throne-scene"><svg viewBox="0 0 1000 260" preserveAspectRatio="xMidYMid slice">
       <defs><linearGradient id="tsdusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0c24"/><stop offset=".6" stop-color="#5a2430"/><stop offset="1" stop-color="#a0502a"/></linearGradient>
@@ -259,6 +261,25 @@ const UI = (() => {
       <div class="posts">${rows}</div>
       <h3 class="serif">登用を待つ人材</h3><div class="apps">${pool.length ? pool.map(p => personCard(p)).join('') : '<p class="dim">今はいない。時代が進めば新たな人材が頭角を現す。</p>'}</div>`;
   }
+  function viewGuard() {
+    guardCleanup();
+    const gt = guardTitle(), eg = guardsOf('emperor').sort((a, b) => b.skill - a.skill), pc = personCap();
+    const owners = guardable();
+    const sel = g => `<select data-gassign="${g.id}"><option value="emperor" ${g.assign === 'emperor' ? 'selected' : ''}>陛下</option>
+      ${owners.map(p => `<option value="${p.id}" ${g.assign === p.id ? 'selected' : ''}>${dn(p)}（${roleName(p)}）</option>`).join('')}
+      <option value="" ${!g.assign ? 'selected' : ''}>予備</option><option value="dismiss">除隊させる</option></select>`;
+    const row = g => `<div class="grow"><span class="gname">${g.name}</span><span class="gstat">武勇 <b>${g.skill}</b></span><span class="gstat">忠誠 <b>${g.loyalty}</b></span><span class="gstat dim">勤続${S.year - g.since}年</span>${sel(g)}</div>`;
+    const reserve = S.guards.filter(g => g.alive && !g.assign).sort((a, b) => b.skill - a.skill);
+    const ownerCards = owners.map(p => { const gs = guardsOf(p.id); return `<div class="gcard"><div class="gcard-h">${Art.portrait(p.portrait)}<div><b>${dn(p)}</b><div class="sm dim">${roleName(p)}${S.heir === p.id ? '・後継者' : ''}</div><div class="sm">護衛 ${gs.length}/${pc}人　守りの力 ${guardPower(p.id)}</div></div></div>${gs.map(row).join('') || '<div class="dim sm">護衛なし（刺客や決闘で命を落としやすい）</div>'}</div>`; }).join('');
+    return `<div class="hint top">${gt}は陛下の身辺を守り、謀反人や刺客を阻みます。余った者は<b>弟子・手駒・重臣の護衛</b>につけられ、刺客や決闘で主の身代わりとなって命を救います。主の謀反を阻むこともあります。<br>
+      陛下の${gt}の定員は時代とともに増えます（議員2・議長4・非常時大権6・皇帝8）。重要人物1人につけられる護衛は<b>陛下の${gt}の数より少なく</b>（現在 ${pc}人まで）。俸給は1人あたり毎年財源3。</div>
+      <div class="app-btns"><button class="btn grandb" data-go-trial ${actionState(ACTIONS.find(a => a.id === 'guardtrial')) ? 'disabled' : ''}>🛡 ${gt}の選抜（勅命1・財源30）</button>
+        <button class="btn" data-autoguard>自動編成<small>強い者を陛下に、残りを重要人物へ</small></button></div>
+      <h3 class="serif">陛下の${gt}（${eg.length}/${empCap()}人・守りの力 ${guardPower('emperor')}）</h3>
+      <div class="gcard emp">${eg.map(row).join('') || '<div class="warn sm">陛下を守る者がいない！</div>'}</div>
+      <h3 class="serif">重要人物の護衛</h3><div class="gcards">${ownerCards || '<p class="dim">護衛をつけられる人物がいない（弟子・手駒・役職にある臣下につけられます）。</p>'}</div>
+      <h3 class="serif">予備（${reserve.length}人）</h3><div class="gcard">${reserve.map(row).join('') || '<div class="dim sm">予備の者はいない。</div>'}</div>`;
+  }
   function viewDiplo() {
     const cards = S.factions.map(f => {
       const d = fdef(f.id);
@@ -300,7 +321,7 @@ const UI = (() => {
   }
 
   function renderView() {
-    const v = { status: () => `<div class="m-status">${leftHTML()}</div>`, log: () => `<h3 class="serif">侍従官の報告</h3><div class="chron">${S.log.slice(-60).reverse().map(l => `<div class="logi ${l.cls}"><span>${yearStr(l.y)}</span>${l.text}</div>`).join('')}</div>`, throne: viewThrone, map: viewMap, sith: viewSith, staff: viewStaff, diplo: viewDiplo, plan: viewPlan, chronicle: viewChronicle }[tab]();
+    const v = { status: () => `<div class="m-status">${leftHTML()}</div>`, log: () => `<h3 class="serif">侍従官の報告</h3><div class="chron">${S.log.slice(-60).reverse().map(l => `<div class="logi ${l.cls}"><span>${yearStr(l.y)}</span>${l.text}</div>`).join('')}</div>`, throne: viewThrone, map: viewMap, sith: viewSith, guard: viewGuard, staff: viewStaff, diplo: viewDiplo, plan: viewPlan, chronicle: viewChronicle }[tab]();
     $('view').innerHTML = v;
     const view = $('view');
     bindLeft(view);
@@ -348,6 +369,14 @@ const UI = (() => {
       const name = POSTS[a.post].name(); a.post = null; a.loyalty = clamp100(a.loyalty - 10); if (S.heir === a.id) S.heir = null;
       log(`【人事】${a.name}を${name}から罷免`, ''); toast(`${a.name}を罷免した`); save(); render();
     });
+    view.querySelectorAll('[data-gassign]').forEach(sl => sl.onchange = () => {
+      const g = S.guards.find(x => x.id === sl.dataset.gassign); if (!g) return;
+      const err = assignGuard(g, sl.value);
+      if (err) toast(err); else { Sound.stomp(); toast(sl.value === 'dismiss' ? `${g.name}を除隊させた` : `${g.name}を${ownerName(g.assign)}の護衛とした`); save(); }
+      render();
+    });
+    on('[data-autoguard]', () => { autoArrange(); Sound.stomp(); toast('近衛兵を編成し直した'); save(); render(); });
+    on('[data-go-trial]', () => doAction('guardtrial'));
     on('[data-dip]', b => { const [f, k] = b.dataset.dip.split(':'); diplomacy(f, k); });
   }
 
