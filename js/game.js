@@ -16,7 +16,7 @@ function newState() {
     rank: d.rank || 1, merit: 0,
   }));
   return {
-    year: -32, age: 52, turn: 1, apMax: 3, ap: 3,
+    year: -32, month: 1, mabs: 0, apProg: 0, age: 52, turn: 1, apMax: 3, ap: 3,
     res: { credits: 80, support: 30, fear: 5, military: 5, intel: 20, darkside: 60, health: 100, exposure: 10 },
     flags: {}, anakin: { corruption: 0 }, separatists: 5,
     jedi: { count: 10000, masters: [
@@ -33,6 +33,7 @@ function newState() {
     guards: [], guardSeq: 0,
     troops: { emperor: 0 }, captives: 0, inqCorps: 0,
     rightHand: { id: null, goal: 'power' }, exegol: { started: false, progress: 0 },
+    ships: { designs: [], queue: [], shuttle: {}, seq: 0, seeded: {} }, newDesigns: [], debt: 0, shipDiscount: 0,
     depts: [], deptSeq: 0, org: { supreme: null, free: 0 }, isd: 0, quality: 0, newEmperor: null,
   };
 }
@@ -119,7 +120,7 @@ function guardPower(owner) {
   const royal = guardsOf(owner).reduce((t, g) => t + g.skill * (0.6 + g.loyalty / 250), 0);
   const p = owner === 'emperor' ? null : P(owner), e = p ? escortInfo(p) : null;
   const vip = owner === 'emperor' || (p && (p.rank >= 5 || isNewEmp(p)));
-  return Math.round(royal + (e ? e.power : 0) + (vip ? secLevel() * 12 : 0));
+  return Math.round(royal + (e ? e.power : 0) + (vip ? secLevel() * 12 : 0) + shuttleBonus(owner));
 }
 function makeGuard(lv) {
   return { id: 'g' + (++S.guardSeq), name: GUARD_A[R(0, GUARD_A.length - 1)] + GUARD_B[R(0, GUARD_B.length - 1)],
@@ -163,11 +164,11 @@ function guardLoss(owner, n = 1) {
   return gs.map(g => g.name).join('・');
 }
 /* 刺客：重要人物への暗殺未遂（護衛がいれば命を落としにくい） */
-function hitAttempt(rep) {
+function hitAttempt(rep, scale = 1) {
   const ts = S.people.filter(p => p.role && p.status === 'active' && (p.role !== 'official' || holdsOffice(p)));
   if (!ts.length) return;
   const base = (S.flags.chancellor ? 0.1 : 0.03) + (S.rebels.active && !S.rebels.crushed ? 0.1 : 0) + (!S.flags.order66 && S.flags.chancellor ? 0.04 : 0);
-  if (Math.random() > base) return;
+  if (Math.random() > base * scale) return;
   const t = ts[R(0, ts.length - 1)];
   const foe = S.rebels.active && !S.rebels.crushed ? '反乱同盟の刺客' : !S.flags.order66 ? 'ジェダイの密偵' : '賞金稼ぎ';
   const atk = R(50, 100), gp = guardPower(t.id), gs = guardsOf(t.id);
@@ -293,6 +294,7 @@ function autoPick(a) {
   return best;
 }
 function actSith(a) {
+  if (S.guarded === a.id) S.guarded = null;
   let mission, ordered = false, pre = '';
   const avail = missionsFor(a);
   if (a.directive && a.directive !== 'auto' && avail.includes(a.directive)) {
@@ -318,7 +320,7 @@ function actSith(a) {
 function postEffects(rep) {
   const v = holder('vice'), i = holder('intel'), m = holder('military'), w = holder('weapons'), f = holder('moff');
   const out = [];
-  if (v) { const sp = Math.round(v.s.politics / 35), cr = Math.round(v.s.politics / 8); add('support', sp); add('credits', cr); out.push(`${POSTS.vice.name()}${v.name}：支持 +${sp} / 財源 +${cr}`); }
+  if (v) { const sp = Math.round(v.s.politics / 35), cr = Math.round(v.s.politics / 8); add('support', sp); add('credits', cr); out.push(`${POSTS.vice.name()}${v.name}：支持 +${sp} / クレジット +${cr}`); }
   if (i) { const k = Math.round(i.s.intrigue / 14); add('intel', k); if (!S.flags.order66) add('exposure', -Math.round(i.s.intrigue / 40)); out.push(`${POSTS.intel.name()}${i.name}：諜報 +${k}`); }
   if (m && POSTS.military.avail()) { const k = Math.round(m.s.command / 25); add('military', k); out.push(`${POSTS.military.name()}${m.name}：軍事力 +${k}`); }
   if (w && POSTS.weapons.avail()) {
@@ -335,7 +337,7 @@ function postEffects(rep) {
   S.people.filter(p => p.post && p.status === 'active').forEach(p => { p.ambition = clamp100(p.ambition + 1); gainMerit(p, 1 + Math.round(p.s[POSTS[p.post].stat] / 30), rep); });
   if (out.length) rep.push('【人事】' + out.join('／'));
 }
-function militaryBonus() { const m = holder('military'); return m ? m.s.command / 4 : 0; }
+function militaryBonus() { const m = holder('military'); return (m ? m.s.command / 4 : 0) + (S.quality || 0) / 2; }
 
 /* ---- 外交 ---- */
 function fdef(id) { return FACTIONS.find(f => f.id === id); }
@@ -393,7 +395,7 @@ function plotStrike(a) {
       S.over = true; S.cause = 'coup'; S.traitor = a.name; return `${a.name}の軍が宮殿を制圧した──`;
     }
     kill(a); add('credits', -40); add('intel', -10);
-    return `⚠ ${a.name}は機密と国庫の金を持ち出して逃亡した（財源 -40 / 諜報 -10）。`;
+    return `⚠ ${a.name}は機密と国庫の金を持ち出して逃亡した（クレジット -40 / 諜報 -10）。`;
   }
   // 陛下がその者につけていた護衛は、陛下への忠誠から謀反を阻もうとする
   const watch = guardsOf(a.id).filter(x => x.loyalty >= 70);
@@ -445,105 +447,138 @@ function appearTick(rep) {
     }
   }
 }
-async function endTurn() {
-  if (busy || S.over) return;
+const MONTH_NAMES = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+/* シスと部署は、それぞれ決まった月に1年分の働きをする */
+function sithMonth(a) { let h = 0; for (const c of a.id) h += c.charCodeAt(0); return h % 12 + 1; }
+function deptMonth(d) { return (parseInt(d.id.slice(1), 10) * 5) % 12 + 1; }
+function monthsToAp() { return S.ap >= S.apMax ? 0 : Math.ceil((1 - (S.apProg || 0)) / (S.apMax / 12)); }
+
+/* ====== 時の流れ：ひと月ごとの処理 ======
+   年に一度の仕事は月ごとに分散させる：1月＝会計年度・加齢、4月＝戦況と反乱、7月＝尋問と右腕、9月＝新皇帝、12月＝年の締め */
+async function monthTick() {
+  if (busy || S.over || S.ended) return;
   busy = true; quietPops = true;
   const rep = [];
-  S.guarded = null;
+  S.month = (S.month || 1) + 1; S.mabs = (S.mabs || 0) + 1;
+  const newYear = S.month > 12; if (newYear) S.month = 1;
+  const M = S.month;
+  // 勅命は時とともに溜まる
+  if (S.ap < S.apMax) { S.apProg = (S.apProg || 0) + S.apMax / 12; if (S.apProg >= 1) { S.apProg -= 1; S.ap++; rep.push(`勅命が1つ溜まった（${S.ap}/${S.apMax}）`); } } else S.apProg = 0;
   guardCleanup();
-  for (const a of S.people) if (a.status === 'wounded' && S.year + 1 >= a.back) { a.status = 'active'; rep.push(`${dn(a)}が療養から復帰した`); }
-  const sith = siths().sort((x, y) => (y.directive === 'guard') - (x.directive === 'guard'));
-  for (const a of sith) if (a.status === 'active') rep.push(actSith(a));
-  for (const a of inService()) if (a.plotting) { rep.push(plotStrike(a)); if (S.over) break; }
-
-  if (!S.over) {
-    postEffects(rep);
-    factionTick(rep);
-    const inc = income(); add('credits', inc); rep.push(`歳入 +${inc}`);
-    const B = BUDGETS[S.budget];
-    if (S.res.credits >= 25) { S.res.credits -= 25; rep.push('予算執行：' + B.apply()); S.brokeYears = 0; }
-    else if (S.flags.chancellor) { S.brokeYears++; rep.push(`⚠ 国庫が尽き、予算も兵の給与も払えない（${S.brokeYears}年目）。3年続けば軍が反乱を起こす`); if (S.brokeYears >= 3) { S.over = true; S.cause = 'bankrupt'; } }
-    else rep.push('⚠ 財源不足のため予算方針は執行されなかった');
-    if (S.doctrine === 'fear') { add('fear', 3); S.rebels.anger += 2; }
-    if (S.doctrine === 'benevolent') add('support', 3);
-    if (S.doctrine === 'militarism') { add('military', 4); add('fear', 1); }
-    if (S.doctrine === 'alliance') add('fear', -1);
-    if (S.flags.clonesOrdered && !S.flags.empire) add('military', S.flags.warStarted ? 3 : 2);
-    if (S.flags.empire) add('military', 2);
-    if (S.flags.warStarted && !S.flags.warEnded) {
-      add('support', -1); S.jedi.count = Math.max(3000, S.jedi.count - R(200, 400));
-      const d = 3 - Math.round((S.res.military + militaryBonus()) / 22);
-      S.separatists = Math.max(0, Math.min(100, S.separatists + d));
-      rep.push(`クローン戦争は続く（分離主義 ${S.separatists}：${d >= 0 ? '+' : ''}${d}）。前線でジェダイが消耗している`);
-      if (S.separatists >= 100) { S.over = true; S.cause = 'warlost'; }
-    }
-    if (app_dooku_active() && !S.flags.warStarted && !S.flags.empire) S.separatists = Math.min(100, S.separatists + 2);
-    if ((S.flags.inquisitors || S.inqCorps) && S.jedi.count > 0) {
-      const k = Math.min(S.jedi.count, R(1, 3) + Math.round(S.inqCorps * 0.6)); const c = Math.round(k * R(10, 30) / 100);
-      S.jedi.count -= k; S.captives += c; add('intel', Math.round(S.inqCorps / 3));
-      rep.push(`尋問官部隊（${S.inqCorps}名）がジェダイ残党を狩った：死亡${k - c}名${c ? `・捕虜${c}名` : ''}`);
-    }
-    const it = holder('intel'); const iBonus = it ? it.s.intrigue / 4 : 0;
-    if (S.flags.order66) {
-      for (const m of S.jedi.masters) if (m.alive && !m.found && Math.random() < (S.res.intel + iBonus) / 320) {
-        m.found = true; add('intel', -15); rep.push(`★ 諜報部はジェダイ・マスター${m.name}の潜伏先（${planetName(m.loc)}）を突き止めた！`);
-      }
-      const l = master('luke'); if (l && l.alive) l.power = Math.min(88, l.power + 5);
-    }
-    if (S.rebels.active && !S.rebels.crushed) {
-      if (!S.rebels.baseFound && Math.random() < (S.res.intel + iBonus) / 300) { S.rebels.baseFound = true; add('intel', -15); rep.push(`★ 反乱軍の秘密基地は${planetName(S.rebels.base)}にあると判明した！`); }
-      const g = 5 + (S.year - S.flags.empireYear) * 0.15 + Math.max(0, 50 - S.res.support) / 10 + S.rebels.anger / 8 + (S.res.fear < 30 ? 2 : 0)
-        - (S.res.fear > (S.doctrine === 'fear' ? 50 : 60) ? (S.doctrine === 'fear' ? 3 : 1.5) : 0) - S.res.military / 70;
-      const d = Math.round(Math.max(S.rebels.strength < 30 ? 3 : -99, g) + R(-1, 2));   // 弱っても辺境で募兵は続く
-      S.rebels.strength = clamp100(S.rebels.strength + d);
-      livePlanets().forEach(p => { if (Math.random() < 0.25) p.control = Math.max(0, p.control - R(1, 4)); });
-      rep.push(`反乱同盟の勢力：${S.rebels.strength}（${d >= 0 ? '+' : ''}${d}）`);
-    }
-    if (S.flags.ds === 1) S.ds.progress = Math.min(100, S.ds.progress + 4);
-    if (S.flags.ds2 === 1) S.ds2.progress = Math.min(100, S.ds2.progress + 4);
-    if (!S.flags.order66) add('exposure', -2);
-    add('fear', -1);
-    S.rebels.anger = Math.max(0, S.rebels.anger - 3);
-    // 銀河内乱
-    const hostile = S.factions.filter(f => f.rel <= 20).length;
-    if (S.flags.empire && hostile >= 4 && S.res.support < 20) { S.over = true; S.cause = 'civilwar'; }
-
+  if (newYear) {
     S.year++; S.age++; S.turn++;
     S.res.health = Math.max(0, Math.min(maxHealth(), S.res.health - agingDecline()));
     if (S.res.health <= 0 && !S.cause) S.cause = 'age';
     if (S.flags.reborn && maxHealth() <= 0) { S.res.health = 0; S.cause = 'age'; }
-    // 近衛兵の維持費と鍛錬
-    const ng = S.guards.filter(g => g.alive).length;
-    if (ng) {
-      const up = ng * 2;
-      if (S.res.credits >= up) { S.res.credits -= up; rep.push(`${guardTitle()}${ng}名の維持費 -${up}`); }
-      else { S.guards.forEach(g => g.loyalty = Math.max(0, g.loyalty - 8)); rep.push(`⚠ ${guardTitle()}の俸給が払えない（忠誠 -8）`); }
-      S.guards.forEach(g => { if (g.assign && S.year - g.since < 12 && Math.random() < 0.5) g.skill = Math.min(99, g.skill + 1); if (S.year - g.since >= 18 && Math.random() < 0.3) g.skill -= 2; });
-      const old = S.guards.filter(g => g.alive && g.skill < 30); old.forEach(g => { g.alive = false; rep.push(`${guardTitle()}${g.name}が老いて退役した`); });
-    }
-    hitAttempt(rep);
-    guardCleanup(); troopCleanup();
-    // 直属部隊の維持費
-    const tt = troopTotal();
-    if (tt) { const up = Math.ceil(tt / 8); if (S.res.credits >= up) { S.res.credits -= up; rep.push(`直属部隊${tt}の維持費 -${up}`); } else { S.troops.emperor = Math.max(0, troopsOf('emperor') - 10); rep.push('⚠ 直属部隊の維持費が払えず、兵が離散した'); } }
-    captivesTick(rep);
-    rightHandTick(rep);
-    deptTick(rep);
-    newEmperorTick(rep);
-    if (S.exegol.started && S.exegol.progress < 100) { const w = holder('weapons'); const k = 5 + (w ? Math.round(w.s.tech / 25) : 0); S.exegol.progress = Math.min(100, S.exegol.progress + k); rep.push(`エグゼゴル：不死の器 ${S.exegol.progress}%（+${k}）`); }
-    if (S.promos && S.promos.length) { rep.push(...S.promos); S.promos = []; }
-    appearTick(rep);
-    drift(rep);
-    S.ap = S.apMax;
   }
-  S.reports = rep;
-  rep.forEach(r => log(r, 'rep'));
+  for (const a of S.people) if (a.status === 'wounded' && S.year >= a.back) { a.status = 'active'; rep.push(`${dn(a)}が療養から復帰した`); }
+  for (const a of siths()) if (a.status === 'active' && sithMonth(a) === M) rep.push(actSith(a));
+  for (const a of inService()) if (a.plotting && Math.random() < 1 / 6) { rep.push(plotStrike(a)); if (S.over) break; }
+  if (!S.over) {
+    hitAttempt(rep, 1 / 12);
+    shipTick(rep); debtTick(rep);
+    if (newYear) {   // 会計年度
+      postEffects(rep);
+      factionTick(rep);
+      const inc = income(); add('credits', inc); rep.push(`歳入 +${inc}`);
+      const B = BUDGETS[S.budget];
+      if (S.res.credits >= 25) { S.res.credits -= 25; rep.push('予算執行：' + B.apply()); S.brokeYears = 0; }
+      else if (S.flags.chancellor) { S.brokeYears++; rep.push(`⚠ 国庫が尽き、予算も兵の給与も払えない（${S.brokeYears}年目）。3年続けば軍が反乱を起こす`); if (S.brokeYears >= 3) { S.over = true; S.cause = 'bankrupt'; } }
+      else rep.push('⚠ クレジット不足のため予算方針は執行されなかった');
+      if (S.doctrine === 'fear') { add('fear', 3); S.rebels.anger += 2; }
+      if (S.doctrine === 'benevolent') add('support', 3);
+      if (S.doctrine === 'militarism') { add('military', 4); add('fear', 1); }
+      if (S.doctrine === 'alliance') add('fear', -1);
+      if (S.flags.clonesOrdered && !S.flags.empire) add('military', S.flags.warStarted ? 3 : 2);
+      if (S.flags.empire) add('military', 2);
+      // 近衛兵の維持費と鍛錬
+      const ng = S.guards.filter(g => g.alive).length;
+      if (ng) {
+        const up = ng * 2;
+        if (S.res.credits >= up) { S.res.credits -= up; rep.push(`${guardTitle()}${ng}名の維持費 -${up}`); }
+        else { S.guards.forEach(g => g.loyalty = Math.max(0, g.loyalty - 8)); rep.push(`⚠ ${guardTitle()}の俸給が払えない（忠誠 -8）`); }
+        S.guards.forEach(g => { if (g.assign && S.year - g.since < 12 && Math.random() < 0.5) g.skill = Math.min(99, g.skill + 1); if (S.year - g.since >= 18 && Math.random() < 0.3) g.skill -= 2; });
+        const old = S.guards.filter(g => g.alive && g.skill < 30); old.forEach(g => { g.alive = false; rep.push(`${guardTitle()}${g.name}が老いて退役した`); });
+      }
+      guardCleanup(); troopCleanup();
+      // 直属部隊の維持費
+      const tt = troopTotal();
+      if (tt) { const up = Math.ceil(tt / 8); if (S.res.credits >= up) { S.res.credits -= up; rep.push(`直属部隊${tt}の維持費 -${up}`); } else { S.troops.emperor = Math.max(0, troopsOf('emperor') - 10); rep.push('⚠ 直属部隊の維持費が払えず、兵が離散した'); } }
+      shipUpkeep(rep);
+      appearTick(rep);
+      drift(rep);
+      if (!/[?&]fast/.test(location.search)) UI.yearFlip(S.year - 1, S.year, S.age);
+    }
+    if (M === 4) {   // 戦況と反乱
+      if (S.flags.warStarted && !S.flags.warEnded) {
+        add('support', -1); S.jedi.count = Math.max(3000, S.jedi.count - R(200, 400));
+        const d = 3 - Math.round((S.res.military + militaryBonus() + fleetPower() / 3) / 22);
+        S.separatists = Math.max(0, Math.min(100, S.separatists + d));
+        rep.push(`クローン戦争は続く（分離主義 ${S.separatists}：${d >= 0 ? '+' : ''}${d}）。前線でジェダイが消耗している`);
+        if (S.separatists >= 100) { S.over = true; S.cause = 'warlost'; }
+      }
+      if (app_dooku_active() && !S.flags.warStarted && !S.flags.empire) S.separatists = Math.min(100, S.separatists + 2);
+      if ((S.flags.inquisitors || S.inqCorps) && S.jedi.count > 0) {
+        const k = Math.min(S.jedi.count, R(1, 3) + Math.round(S.inqCorps * 0.6)); const c = Math.round(k * R(10, 30) / 100);
+        S.jedi.count -= k; S.captives += c; add('intel', Math.round(S.inqCorps / 3));
+        rep.push(`尋問官部隊（${S.inqCorps}名）がジェダイ残党を狩った：死亡${k - c}名${c ? `・捕虜${c}名` : ''}`);
+      }
+      const it = holder('intel'); const iBonus = it ? it.s.intrigue / 4 : 0;
+      if (S.flags.order66) {
+        for (const m of S.jedi.masters) if (m.alive && !m.found && Math.random() < (S.res.intel + iBonus) / 320) {
+          m.found = true; add('intel', -15); rep.push(`★ 諜報部はジェダイ・マスター${m.name}の潜伏先（${planetName(m.loc)}）を突き止めた！`);
+        }
+        const l = master('luke'); if (l && l.alive) l.power = Math.min(88, l.power + 5);
+      }
+      if (S.rebels.active && !S.rebels.crushed) {
+        if (!S.rebels.baseFound && Math.random() < (S.res.intel + iBonus) / 300) { S.rebels.baseFound = true; add('intel', -15); rep.push(`★ 反乱軍の秘密基地は${planetName(S.rebels.base)}にあると判明した！`); }
+        const g = 5 + (S.year - S.flags.empireYear) * 0.15 + Math.max(0, 50 - S.res.support) / 10 + S.rebels.anger / 8 + (S.res.fear < 30 ? 2 : 0)
+          - (S.res.fear > (S.doctrine === 'fear' ? 50 : 60) ? (S.doctrine === 'fear' ? 3 : 1.5) : 0) - S.res.military / 70 - fleetPower() / 150;
+        const d = Math.round(Math.max(S.rebels.strength < 30 ? 3 : -99, g) + R(-1, 2));   // 弱っても辺境で募兵は続く
+        S.rebels.strength = clamp100(S.rebels.strength + d);
+        livePlanets().forEach(p => { if (Math.random() < 0.25) p.control = Math.max(0, p.control - R(1, 4)); });
+        rep.push(`反乱同盟の勢力：${S.rebels.strength}（${d >= 0 ? '+' : ''}${d}）`);
+      }
+    }
+    if (M === 7) { captivesTick(rep); rightHandTick(rep);
+    if (S.exegol.started && S.exegol.progress < 100) { const w = holder('weapons'); const k = 5 + (w ? Math.round(w.s.tech / 25) : 0); S.exegol.progress = Math.min(100, S.exegol.progress + k); rep.push(`エグゼゴル：不死の器 ${S.exegol.progress}%（+${k}）`); }
+    }
+    if (M === 9) newEmperorTick(rep);
+    deptTick(rep, M);
+    if (M === 12) {   // 年の締め
+      if (S.flags.ds === 1) S.ds.progress = Math.min(100, S.ds.progress + 4);
+      if (S.flags.ds2 === 1) S.ds2.progress = Math.min(100, S.ds2.progress + 4);
+      if (!S.flags.order66) add('exposure', -2);
+      add('fear', -1);
+      S.rebels.anger = Math.max(0, S.rebels.anger - 3);
+      const hostile = S.factions.filter(f => f.rel <= 20).length;
+      if (S.flags.empire && hostile >= 4 && S.res.support < 20) { S.over = true; S.cause = 'civilwar'; }
+    }
+    shipSeed();
+    if (S.promos && S.promos.length) { rep.push(...S.promos); S.promos = []; }
+  }
+  rep.filter(Boolean).forEach(r => log(r, 'rep'));
   quietPops = false;
-  if (!S.over && S.res.health > 0) await UI.yearFlip(S.year - 1, S.year, S.age);
   busy = false;
+  UI.feed(rep.filter(Boolean));
   if (await checkEnd()) return;
-  save();
-  await startTurn();
+  await monthEvents();
+  UI.render(); save();
+}
+/* 旧来の「一年を終える」：12か月ぶん進める（テスト用） */
+async function endTurn() { for (let i = 0; i < 12 && !S.over && !S.ended; i++) await monthTick(); }
+
+/* 出来事はその場で起き、陛下の判断を仰ぐ（そのあいだ時は止まる） */
+async function monthEvents() {
+  const evs = [];
+  while (S.queue.length && !evs.length) { const q = S.queue.shift(); if (q.type === 'betrayal') { const a = act(q.id); if (a) evs.push(betrayalEvent(a)); } }
+  if (!evs.length) { const sc = EVENTS.filter(e => e.once && !S.seen[e.id] && safeCond(e)).sort((a, b) => (b.prio || 0) - (a.prio || 0))[0]; if (sc) evs.push(sc); }
+  if (!evs.length && Math.random() < 0.07) {
+    const pool = EVENTS.filter(e => !e.once && safeCond(e) && (S.cooldown[e.id] ?? -99) <= S.turn - 4);
+    if (pool.length) { const e = pool[R(0, pool.length - 1)]; S.cooldown[e.id] = S.turn; evs.push(e); }
+  }
+  for (const ev of evs) { await runEvent(ev); if (S.over || S.res.health <= 0) { if (S.over && !S.cause) S.cause = 'fallen'; await checkEnd(); return; } }
+  while (S.newDesigns && S.newDesigns.length) await announceDesign(S.newDesigns.shift());
 }
 function app_dooku_active() { return !!act('dooku'); }
 
@@ -580,7 +615,7 @@ function betrayalEvent(a) {
           return `${dn(a)}は逃れ、陛下は深手を負った（健康 -35）。${dn(a)}はひとまず矛を収めた。`;
         } });
       }
-      c.push({ label: '褒賞で懐柔する', desc: '財源 -50 / 忠誠 +25 / 野心 -10', cond: () => S.res.credits >= 50, run: () => { a.loyalty += 25; a.ambition -= 10; return fx({ credits: -50 }, `${dn(a)}は満足げに跪いた。`); } });
+      c.push({ label: '褒賞で懐柔する', desc: 'クレジット -50 / 忠誠 +25 / 野心 -10', cond: () => S.res.credits >= 50, run: () => { a.loyalty += 25; a.ambition -= 10; return fx({ credits: -50 }, `${dn(a)}は満足げに跪いた。`); } });
       const o = siths().find(x => x !== a);
       if (o) c.push({ label: `${dn(o)}に始末させる`, desc: isOff ? '' : `武勇 ${o.s.force} 対 ${a.s.force}`, run: () => {
         if (isOff || o.s.force + R(0, 30) >= a.s.force + R(0, 30)) { kill(a); o.loyalty += 5; return `${dn(o)}は${dn(a)}を始末した。`; }
@@ -624,9 +659,7 @@ async function runEvent(ev) {
 
 async function startTurn() {
   UI.render();
-  if (S.reports.length) await UI.briefing(S.reports);
-  S.reports = [];
-  for (const ev of pickEvents()) {
+  for (const ev of pickEvents().slice(0, 1)) {
     await runEvent(ev);
     if (S.over || S.res.health <= 0) { if (S.over && !S.cause) S.cause = 'fallen'; await checkEnd(); return; }
   }
@@ -698,6 +731,92 @@ async function lukeThrone() {
   if (!S.over) await UI.modal({ portrait: 'emperor', speaker: '皇帝', title: '玉座の間', body: res, choices: [{ label: '……' }] });
 }
 
+/* ====== 艦艇：設計・研究・発注・シャトル ====== */
+const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ'];
+function rateShip(d) { return Math.round(d.atk + d.def * 0.8 + d.spd * 0.4); }
+function designsOf(cat) { return S.ships.designs.filter(d => d.cat === cat); }
+function bestDesign(cat) { return designsOf(cat).sort((a, b) => rateShip(b) - rateShip(a))[0] || null; }
+function design(id) { return S.ships.designs.find(d => d.id === id); }
+function addDesign(base, count = 0) { const d = { id: 's' + (++S.ships.seq), cat: base.cat, name: base.name, atk: base.atk, def: base.def, spd: base.spd, cost: base.cost, months: base.months, count, since: S.year }; S.ships.designs.push(d); return d; }
+function fleetPower() { return Math.round(S.ships.designs.reduce((t, d) => t + d.count * rateShip(d) * SHIP_CATS[d.cat].scale, 0) / 10); }
+function shipCost(d, n) { return Math.round(d.cost * n * (1 - (S.shipDiscount || 0) / 100)); }
+/* 時代が進むと既存の艦が配備される */
+function shipSeed() {
+  const sd = S.ships.seeded, seed = (k, n, f) => { if (!sd[k]) { sd[k] = true; const d = addDesign(SHIP_BASE[k], n); if (f) f(d); } };
+  seed('theta', 1, d => { S.ships.shuttle.emperor = d.id; });
+  if (S.flags.clonesOrdered) { seed('venator', 6); seed('arc170', 12); }
+  if (S.flags.empire) { seed('isd1', 8); seed('tie1', 24); seed('lambda1', 2, d => { S.ships.shuttle.emperor = d.id; }); }
+}
+function nextName(best) {
+  const m = best.name.match(/^(.*?)\s*Mk\.([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|\d+)$/);
+  const fam = m ? m[1] : best.name, cur = m ? (ROMAN.indexOf(m[2]) > 0 ? ROMAN.indexOf(m[2]) : +m[2]) : 1;
+  let n = cur + 1; const used = new Set(S.ships.designs.map(d => d.name)), nm = k => `${fam} Mk.${ROMAN[k] || k}`;
+  while (used.has(nm(n))) n++;
+  return nm(n);
+}
+/* 研究：既存の最高を上回ったときだけ新型として報告 */
+function researchShip(cat, m) {
+  const best = bestDesign(cat), C = SHIP_CATS[cat];
+  if (cat === 'ssd' && !best) {
+    if (!S.flags.empire) return '帝国樹立前には着手できない';
+    if (Math.random() < Math.min(0.8, m * 0.35)) { const d = addDesign(SHIP_BASE.ssd1); S.newDesigns.push(d.id); return `★ 新型旗艦「${d.name}」の設計が完成！`; }
+    return 'スーパー・スター・デストロイヤーの設計は難航している';
+  }
+  if (!best) return `基礎となる${C.name}がない`;
+  const r = () => 1 + (Math.random() * (0.18 + 0.1 * m) - 0.12);
+  const p = { cat, name: nextName(best), atk: Math.round(best.atk * r()), def: Math.round(best.def * r()), spd: Math.round(best.spd * r()), cost: Math.round(best.cost * (1 + Math.random() * 0.15)), months: best.months };
+  if (rateShip(p) < rateShip(best) * 1.04) return `${C.name}の試作機は${best.name}（総合${rateShip(best)}）を上回らず不採用（試作 総合${rateShip(p)}）`;
+  const d = addDesign(p); S.newDesigns.push(d.id);
+  return `★ 新型${C.name}「${d.name}」が完成！（総合 ${rateShip(best)}→${rateShip(d)}）`;
+}
+async function announceDesign(id) {
+  const d = design(id); if (!d) return;
+  const prev = designsOf(d.cat).filter(x => x !== d).sort((a, b) => rateShip(b) - rateShip(a))[0];
+  const row = (k, n) => `<tr><td>${n}</td><td>${prev ? prev[k] : '─'}</td><td><b>${d[k]}</b></td></tr>`;
+  Sound.fanfare && Sound.fanfare();
+  const i = await UI.modal({ portrait: 'officer', speaker: '技術士官', title: `新型${SHIP_CATS[d.cat].name}の完成`,
+    body: `「陛下、新型「<b>${d.name}</b>」の試作に成功しました。既存の艦を上回っております」<br><table class="cmp"><tr><th></th><th>${prev ? prev.name : '従来'}</th><th>新型</th></tr>${row('atk', '火力')}${row('def', '装甲')}${row('spd', '速度')}<tr><td>総合</td><td>${prev ? rateShip(prev) : '─'}</td><td><b>${rateShip(d)}</b></td></tr>${row('cost', '単価')}${row('months', '建造期間（月）')}</table>名称は「艦隊」タブで変えられます。`,
+    choices: [{ label: '「艦隊」タブで命名・発注する' }, { label: '後で検討する' }] });
+  if (i === 0) { UI.goTab('fleet'); UI.render(); }
+}
+function orderShips(id, n) {
+  const d = design(id); if (!d || n < 1) return '発注数を選んでください';
+  const c = shipCost(d, n); if (S.res.credits < c) return `クレジットが足りない（${c}必要）`;
+  add('credits', -c); S.ships.queue.push({ id, n, left: d.months });
+  log(`【発注】${d.name} ×${n}（${c}クレジット・${d.months}か月）`); return null;
+}
+function shipTick(rep) {
+  for (const q of S.ships.queue) {
+    if (--q.left > 0) continue;
+    const d = design(q.id); if (!d) continue;
+    d.count += q.n; rep.push(`★ ${d.name} ×${q.n}${SHIP_CATS[d.cat].unit}が就役した`);
+    if (d.cat === 'ssd') { add('fear', 8); rep.push('巨大旗艦の威容に銀河が震えた（恐怖 +8）'); }
+  }
+  S.ships.queue = S.ships.queue.filter(q => q.left > 0);
+}
+function shipUpkeep(rep) {
+  const up = Math.round(S.ships.designs.reduce((t, d) => t + d.count * d.cost * 0.05, 0));
+  if (!up) return;
+  if (S.res.credits >= up) { add('credits', -up); rep.push(`艦隊の維持費 -${up}`); }
+  else { const big = S.ships.designs.filter(d => d.count && d.cat !== 'shuttle').sort((a, b) => b.cost - a.cost)[0]; if (big) { big.count--; rep.push(`⚠ 艦隊の維持費が払えず、${big.name}1隻が退役した`); } }
+}
+function shuttleOwners() { return ['emperor', ...S.people.filter(p => p.status !== 'dead' && p.role && (isNewEmp(p) || p.rank >= 5) && !inShadow(p)).map(p => p.id)]; }
+function shuttleBonus(owner) { const id = S.ships && S.ships.shuttle[owner]; const d = id && design(id); return d ? Math.round(d.def / 2 + d.spd / 4) : 0; }
+function assignShuttle(owner, id) {
+  if (!id) { delete S.ships.shuttle[owner]; return null; }
+  const d = design(id), used = Object.entries(S.ships.shuttle).filter(([o, x]) => x === id && o !== owner).length;
+  if (!d || used >= d.count) return `${d ? d.name : 'シャトル'}の空きがない（発注してください）`;
+  S.ships.shuttle[owner] = id; return null;
+}
+
+/* ====== 国債（借金）の返済 ====== */
+function debtTick(rep) {
+  if (!S.debt) return;
+  const pay = Math.min(S.debt, 15);
+  if (S.res.credits >= pay) { S.res.credits -= pay; S.debt -= pay; if (!S.debt) rep.push('国債を完済した'); }
+  else { S.debt += 3; rel('bank', -3); add('support', -1); rep.push(`⚠ 国債の返済が滞った（利子 +3・銀行グループとの関係 -3）`); }
+}
+
 /* ====== 帝国の部署 ====== */
 const DEPT_MAX = 8;
 function deptLevel(v) { return v / 10; }                       // スライダー 0..50 → 規模 0..5
@@ -744,8 +863,8 @@ function saveDept(cfg) {
   if (deps.some(id => P(id).rank < DEPUTY_REQ)) return `補佐には${rankNameOf(DEPUTY_REQ)}以上の階級が要る`;
   const free = !ed && S.org.free > 0;
   const cost = free ? 0 : ed ? Math.max(0, (deptUpkeep(cfg.v) - deptUpkeep(ed.v)) * 2) : deptUpkeep(cfg.v) * 2;
-  if (!ed && !free && S.ap < 1) return '今年の勅命が残っていない（創設には勅命1）';
-  if (S.res.credits < cost) return `財源が足りない（${cost}必要）`;
+  if (!ed && !free && S.ap < 1) return '勅命が溜まっていない（創設には勅命1）';
+  if (S.res.credits < cost) return `クレジットが足りない（${cost}必要）`;
   add('credits', -cost);
   if (!ed && !free) S.ap--;
   if (free) S.org.free--;
@@ -757,7 +876,7 @@ function saveDept(cfg) {
 }
 function dissolveDept(id) { const d = S.depts.find(x => x.id === id); if (!d) return; S.depts = S.depts.filter(x => x !== d); log(`【組織】${d.name}を解体`); }
 function recruitOfficer() {
-  if (S.res.credits < 15) return '財源が足りない（15必要）';
+  if (S.res.credits < 15) return 'クレジットが足りない（15必要）';
   add('credits', -15);
   const st = { force: R(5, 25), command: R(30, 60), politics: R(30, 60), intrigue: R(25, 55), tech: R(25, 55) };
   const best = ['command', 'politics', 'intrigue', 'tech'][R(0, 3)]; st[best] = R(62, 82);
@@ -767,9 +886,10 @@ function recruitOfficer() {
   p.merit = RANKS.merit[p.rank];
   S.people.push(p); return p;
 }
-function deptTick(rep) {
+function deptTick(rep, month) {
   deptCleanup();
   for (const d of S.depts) {
+    if (month && deptMonth(d) !== month) continue;
     const up = deptUpkeep(d.v);
     if (S.res.credits < up) { d.halted = true; rep.push(`⚠ ${d.name}：維持費${up}が払えず機能停止`); continue; }
     S.res.credits -= up; d.halted = false;
@@ -791,7 +911,7 @@ function newEmperorTick(rep) {
   add('support', sp); add('military', mi); add('credits', cr);
   if (e.ambition > e.loyalty) e.loyalty = clamp100(e.loyalty - 2); else e.loyalty = clamp100(e.loyalty + 1);
   e.ambition = clamp100(e.ambition + 1);
-  rep.push(`【新皇帝${dn(e)}の親政】支持 +${sp}・軍事力 +${mi}・財源 +${cr}（忠誠 ${e.loyalty}／野心 ${e.ambition}）`);
+  rep.push(`【新皇帝${dn(e)}の親政】支持 +${sp}・軍事力 +${mi}・クレジット +${cr}（忠誠 ${e.loyalty}／野心 ${e.ambition}）`);
   if (e.loyalty < 25 && e.ambition > 65 && Math.random() < 0.35) {
     const mine = S.res.darkside + guardPower('emperor') / 4 + troopsOf('emperor') / 2 + R(0, 40);
     const his = (e.kind === 'force' ? e.s.force : e.s.command) + guardPower(e.id) / 4 + troopsOf(e.id) / 2 + R(0, 40);
@@ -826,7 +946,7 @@ function rhSkill(p, goal) { const st = GOALS[goal].stat; return Math.max(p.s[st]
 function rightHandTick(rep) {
   const rh = rightHand(); if (!rh) return;
   const goal = S.rightHand.goal, sk = rhSkill(rh, goal), out = [];
-  if (rh.loyalty < 30 && rh.ambition > 60 && Math.random() < 0.5) { add('credits', -25); rep.push(`⚠ 右腕${dn(rh)}は委任された権限で私腹を肥やした（財源 -25）`); return; }
+  if (rh.loyalty < 30 && rh.ambition > 60 && Math.random() < 0.5) { add('credits', -25); rep.push(`⚠ 右腕${dn(rh)}は委任された権限で私腹を肥やした（クレジット -25）`); return; }
   // 空席の人事を埋め、近衛兵を編成し直す
   for (const k of Object.keys(POSTS)) if (POSTS[k].avail() && !holder(k)) { const c = postCandidates().filter(p => !p.post && p.kind === 'official' && !isNewEmp(p)).sort((a, b) => b.s[POSTS[k].stat] - a.s[POSTS[k].stat])[0]; if (c) { appoint(c, k); out.push(`${c.name}を${POSTS[k].name()}に任命`); } }
   deptCleanup();
@@ -843,7 +963,7 @@ function rightHandTick(rep) {
     if (goal === 'rebels') { if (S.rebels.active && !S.rebels.crushed) { const k = Math.round(2 + sk / 20); S.rebels.strength = Math.max(0, S.rebels.strength - k); if (!S.rebels.baseFound && Math.random() < sk / 400) { S.rebels.baseFound = true; out.push(`★反乱軍基地（${planetName(S.rebels.base)}）を発見`); } out.push(`反乱分子の摘発（反乱勢力 -${k}）`); } else { add('intel', 4); out.push('不穏分子の監視（諜報 +4）'); } }
     if (goal === 'stability') { const f = S.factions.slice().sort((a, b) => a.rel - b.rel)[0], k = Math.round(4 + sk / 12); f.rel = clamp100(f.rel + k); const pl = lowestControl(); pl.control = Math.min(100, pl.control + 8); out.push(`${f.name}との交渉（関係 +${k}）・${pl.name}の安定（+8）`); }
     if (goal === 'military') { const k = Math.round(3 + sk / 15); add('military', k); let t = `軍備（軍事力 +${k}）`; if (troopsOf('emperor') < troopCap('emperor') && S.res.credits >= 80) { add('credits', -20); S.troops.emperor = Math.min(troopCap('emperor'), troopsOf('emperor') + 5); t += '・陛下の直属部隊 +5'; } out.push(t); }
-    if (goal === 'wealth') { const k = Math.round(10 + sk / 3); add('credits', k); out.push(`徴税と献納（財源 +${k}）`); }
+    if (goal === 'wealth') { const k = Math.round(10 + sk / 3); add('credits', k); out.push(`徴税と献納（クレジット +${k}）`); }
   }
   gainMerit(rh, 3, rep);
   rh.loyalty = clamp100(rh.loyalty + (rh.ambition > rh.loyalty ? -1 : 1));
@@ -1034,7 +1154,7 @@ const ACTIONS = [
       const bp = planet(S.rebels.base);
       const as = await MG.aim({ target: `${bp.name}の反乱軍基地`, title: '艦隊砲撃 照準', color: '#4a6a8a' });
       await Cine.card([{ text: `帝国艦隊、${bp.name}星系へ。` }, { text: 'スター・デストロイヤーの群れが、反乱軍の拠点を包囲する──' }], { glow: '#2a3a8a' });
-      const mine = S.res.military / 3 + (S.flags.ds === 2 ? 15 : 0) + R(0, 40) + (act('anakin') ? 10 : 0) + militaryBonus() / 2 + (as - 0.5) * 40 + troopTotal() / 6, theirs = S.rebels.strength + 45 + R(0, 40);
+      const mine = S.res.military / 3 + (S.flags.ds === 2 ? 15 : 0) + R(0, 40) + (act('anakin') ? 10 : 0) + militaryBonus() / 2 + (as - 0.5) * 40 + troopTotal() / 6 + fleetPower() / 8, theirs = S.rebels.strength + 45 + R(0, 40);
       S.rebels.baseFound = false; S.rebels.base = nextBase(bp.id);
       if (mine >= theirs) {
         S.rebels.strength = Math.max(0, S.rebels.strength - 30); bp.control = Math.min(100, bp.control + 30); S.rebels.basesLost = (S.rebels.basesLost || 0) + 1;
@@ -1098,6 +1218,13 @@ const ACTIONS = [
       S.exegol.started = true; S.exegol.progress = 5;
       return '「シス・エターナル」が密かに動き始めた。毎年器の研究が進む（兵器開発局長の技術で加速。行幸でも進む）。';
     } },
+  { id: 'levy', name: '特別税の徴収', icon: '💰', desc: () => `星系に臨時の税を課す。クレジット +${40 + Math.round(S.res.support / 2)}（支持 -6・反乱の怒り +6）`,
+    show: () => S.flags.chancellor, run: async () => { const k = 40 + Math.round(S.res.support / 2); S.rebels.anger += 6; return fx({ credits: k, support: -6 }, '臨時税が課された。'); } },
+  { id: 'bonds', name: '国債の発行', icon: '📜', desc: () => `クレジット120を借りる。毎月15ずつ自動返済（総額150）。払えないと銀行グループとの関係が悪化する。現在の残高 ${S.debt}`,
+    show: () => S.flags.chancellor, req: () => S.debt >= 150 ? '返済が済むまで新たな国債は発行できない' : null,
+    run: async () => { S.debt += 150; rel('bank', 3); return fx({ credits: 120 }, '国債が発行された。'); } },
+  { id: 'mining_rights', name: '採掘権の売却', icon: '⛏', desc: '辺境星系の採掘権を企業やハットに売る。クレジット +70（最も不安定な星系の支配 -6／通商連合・ハット +5）',
+    show: () => S.flags.chancellor, run: async () => { const pl = lowestControl(); pl.control = Math.max(0, pl.control - 6); rel('trade', 5); rel('hutt', 5); return fx({ credits: 70 }, `${pl.name}の採掘権が売却された。`); } },
   { id: 'abdicate', grand: true, name: '譲位（大帝となる）', icon: '👑', desc: () => `後継者${S.heir && P(S.heir) ? dn(P(S.heir)) : ''}に帝位を譲り、陛下は「大帝（上皇）」として背後から帝国を動かす。新皇帝は毎年自ら政務を行い、陛下と同じくロイヤル・ガード10人と直属部隊を持つ。老いの進みが緩やかに。`,
     show: () => S.flags.empire && !S.flags.abdicated, req: () => { const h = S.heir && P(S.heir); return heirOk(h) ? null : '忠誠50以上の後継者（弟子・大宰相・軍最高司令官）の指名が必要'; },
     run: async () => {
@@ -1131,11 +1258,11 @@ async function guardTrial() {
     const eg = guardsOf('emperor'), weak = eg.slice().sort((a, b) => a.skill - b.skill)[0];
     const plan = c => eg.length < empCap() ? `陛下の${guardTitle()}に加える` : weak && c.skill > weak.skill ? `陛下の護衛の${weak.name}（武勇${weak.skill}）と入れ替え、${weak.name}は予備へ` : '予備として採用（重要人物の護衛に回せる）';
     const i = await UI.modal({ portrait: 'guard', speaker: '近衛隊長', title: `${guardTitle()}の選抜 ─ 御前試合`,
-      body: `御前試合を勝ち抜いた者たちです。採用するたびに支度金として財源10がかかり、毎年1人あたり財源2の俸給が必要です。<br>陛下の${guardTitle()}：<b>${eg.length}/${empCap()}人</b>　重要人物の護衛の上限は階級で決まります（最高位で${RANKS.guards[RANKS.TOP]}人）`,
-      choices: [...left.map(c => ({ label: `${c.name}　武勇 ${c.skill} ／ 忠誠 ${c.loyalty}`, desc: S.res.credits >= 10 ? plan(c) : '財源が足りない' })), { label: hired.length ? '選抜を終える' : '誰も採らない' }] });
+      body: `御前試合を勝ち抜いた者たちです。採用するたびに支度金としてクレジット10がかかり、毎年1人あたりクレジット2の俸給が必要です。<br>陛下の${guardTitle()}：<b>${eg.length}/${empCap()}人</b>　重要人物の護衛の上限は階級で決まります（最高位で${RANKS.guards[RANKS.TOP]}人）`,
+      choices: [...left.map(c => ({ label: `${c.name}　武勇 ${c.skill} ／ 忠誠 ${c.loyalty}`, desc: S.res.credits >= 10 ? plan(c) : 'クレジットが足りない' })), { label: hired.length ? '選抜を終える' : '誰も採らない' }] });
     if (i >= left.length) break;
     const c = left[i];
-    if (S.res.credits < 10) { UI.toast('財源が足りない'); continue; }
+    if (S.res.credits < 10) { UI.toast('クレジットが足りない'); continue; }
     add('credits', -10); hired.push(c); S.guards.push(c);
     if (eg.length < empCap()) c.assign = 'emperor';
     else if (weak && c.skill > weak.skill) { weak.assign = null; c.assign = 'emperor'; }
@@ -1155,8 +1282,8 @@ function nextBase(exclude) {
 function actionName(a) { return typeof a.name === 'function' ? a.name() : a.name; }
 function actionState(a) {
   if (!a.show()) return null;
-  if (S.ap < 1) return '今年の勅命は使い切った';
-  if (a.cost && S.res.credits < a.cost) return `財源${a.cost}が必要`;
+  if (S.ap < 1) return '勅命が溜まっていない（時が経てば溜まる）';
+  if (a.cost && S.res.credits < a.cost) return `クレジット${a.cost}が必要`;
   return a.req ? a.req() : null;
 }
 async function doAction(id) {
@@ -1184,7 +1311,7 @@ async function doAction(id) {
 async function seduce(id) {
   if (busy || S.over) return;
   const p = P(id);
-  if (S.ap < 1) { UI.toast('今年の勅命は使い切った'); return; }
+  if (S.ap < 1) { UI.toast('勅命が溜まっていない（時が経てば溜まる）'); return; }
   if (siths().length >= 4) { UI.toast('手駒はこれ以上抱えられない（弟子＋手駒3人まで）'); return; }
   busy = true; S.ap -= 1;
   const ws = await MG.whisper({ name: p.name, portrait: p.portrait });
@@ -1214,10 +1341,10 @@ async function executeApprentice(id) {
 async function diplomacy(fid, kind) {
   if (busy || S.over) return;
   const f = fac(fid), d = fdef(fid);
-  if (S.ap < 1) { UI.toast('今年の勅命は使い切った'); return; }
+  if (S.ap < 1) { UI.toast('勅命が溜まっていない（時が経てば溜まる）'); return; }
   let res;
   if (kind === 'envoy') {
-    if (S.res.credits < 20) { UI.toast('財源20が必要'); return; }
+    if (S.res.credits < 20) { UI.toast('クレジット20が必要'); return; }
     const v = holder('vice'); const k = 8 + Math.round((v ? v.s.politics : 30) / 10);
     S.ap -= 1; add('credits', -20); f.rel = clamp100(f.rel + k);
     res = `${d.name}に使節を送った（関係 +${k}${v ? `／使節：${v.name}` : ''}）`;
@@ -1277,7 +1404,7 @@ function visitTargets() {
 }
 async function visit(id) {
   if (busy || S.over) return;
-  if (S.ap < 1) { UI.toast('今年の勅命は使い切った'); return; }
+  if (S.ap < 1) { UI.toast('勅命が溜まっていない（時が経てば溜まる）'); return; }
   busy = true; S.ap -= 1;
   let v;
   if (VISITS[id]) v = VISITS[id]();
@@ -1389,6 +1516,7 @@ function load() {
       if (!s.guards) { s.guards = []; s.guardSeq = 0; }
       s.troops = s.troops || { emperor: 0 }; s.captives = s.captives || 0; s.inqCorps = s.inqCorps || 0;
       s.rightHand = s.rightHand || { id: null, goal: 'power' }; s.exegol = s.exegol || { started: false, progress: 0 };
+      if (!s.ships) { s.ships = { designs: [], queue: [], shuttle: {}, seq: 0, seeded: {} }; s.newDesigns = []; s.debt = 0; s.shipDiscount = 0; s.month = s.month || 1; s.mabs = s.mabs || 0; s.apProg = 0; }
       if (!s.depts) { s.depts = []; s.deptSeq = 0; s.org = { supreme: null, free: s.flags.empire ? 3 : 0 }; s.isd = 0; s.quality = 0; s.newEmperor = null; }
       s.people.forEach(p => { if (p.rank == null) { p.rank = (PEOPLE[p.id] && PEOPLE[p.id].rank) || 1; p.merit = 0; } });
     }

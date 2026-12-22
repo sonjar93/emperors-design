@@ -17,11 +17,11 @@ const UI = (() => {
     const dots = Array.from({ length: S.apMax }, (_, i) => `<span class="ap ${i < S.ap ? 'on' : ''}"></span>`).join('');
     $('topbar').innerHTML = `
       <div class="tb-logo serif">EMPEROR'S DESIGN</div>
-      <div class="tb-item"><small>銀河標準暦</small><b>${yearStr(S.year)}</b></div>
+      <div class="tb-item"><small>銀河標準暦</small><b>${yearStr(S.year)} ${S.month || 1}月</b><div class="mbar"><i id="clock-bar"></i></div></div>
       <div class="tb-item"><small>御年</small><b>${S.age}歳</b></div>
       <div class="tb-item"><small>称号</small><b class="serif">${titleNow()}</b></div>
-      <div class="tb-item m-only"><small>財源</small><b>${S.res.credits}</b></div><div class="tb-item m-only"><small>支持</small><b>${S.res.support}</b></div>
-      <div class="tb-item"><small>勅命（残り）</small><div class="aps">${dots}</div></div>
+      <div class="tb-item m-only"><small>クレジット</small><b>${S.res.credits}</b></div><div class="tb-item m-only"><small>支持</small><b>${S.res.support}</b></div>
+      <div class="tb-item"><small>勅命${S.ap < S.apMax ? `（次まで${monthsToAp()}か月）` : ''}</small><div class="aps">${dots}</div></div>
       <div class="tb-sp"></div>
       <button class="btn sm" id="tb-mg" title="操作ミニゲームの入/切">🎮${MG.enabled() ? '' : '✕'}</button>
       <button class="btn sm" id="tb-sound">${Sound.muted ? '🔇' : '🔊'}</button>
@@ -44,7 +44,7 @@ const UI = (() => {
   function leftHTML() {
     const r = S.res;
     let h = `<h3 class="serif">帝国の情勢</h3>
-      ${bar('財源', r.credits, 400, 'gold')}${bar('支持', r.support)}${bar('恐怖', r.fear, 100, 'red')}
+      ${bar('クレジット', r.credits, 400, 'gold')}${bar('支持', r.support)}${bar('恐怖', r.fear, 100, 'red')}
       ${bar('軍事力', r.military, 200)}${bar('諜報', r.intel)}${bar('暗黒面', r.darkside, 100, 'red')}
       ${bar(`健康（上限 ${maxHealth()}）`, r.health, 100, r.health < 30 ? 'warn' : 'green')}`;
     if (!S.flags.order66) h += bar('疑念（100で正体露見）', r.exposure, 100, 'warn');
@@ -60,19 +60,21 @@ const UI = (() => {
     if (S.flags.ds === 1) h += bar('デス・スター建造', S.ds.progress, 100, 'gold');
     if (S.flags.ds === 2) h += `<div class="kv"><span>デス・スター</span><b>完全稼働</b></div>`;
     if (S.flags.ds2 === 1) h += bar('第二デス・スター建造', S.ds2.progress, 100, 'gold');
+    if (fleetPower()) h += `<div class="kv"><span>艦隊戦力</span><b>${fleetPower()}</b></div>`;
+    if (S.debt) h += `<div class="kv"><span>国債の残高</span><b class="warn">${S.debt}</b></div>`;
     if (S.captives || S.inqCorps) h += `<div class="kv"><span>ジェダイの捕虜／尋問官</span><b>${S.captives}名／${S.inqCorps}名</b></div>`;
     if (troopTotal()) h += `<div class="kv"><span>直属部隊（陛下）</span><b>${troopsOf('emperor')}</b></div>`;
     if (S.exegol.started) h += S.exegol.progress >= 100 ? `<div class="kv"><span>エグゼゴル</span><b>${S.flags.reborn ? `蘇生済（器の寿命 ${maxHealth()}）` : '不死の器 完成'}</b></div>` : bar('エグゼゴル：不死の器', S.exegol.progress, 100, 'red');
     if (rightHand()) h += `<div class="kv"><span>右腕</span><b>${dn(rightHand())}（${GOALS[S.rightHand.goal].name}）</b></div>`;
     h += `<h3 class="serif">国家予算の方針</h3><select id="budget">${Object.entries(BUDGETS).filter(([k, b]) => !b.avail || b.avail()).map(([k, b]) => `<option value="${k}" ${S.budget === k ? 'selected' : ''}>${b.name}（${b.desc}）</option>`).join('')}</select>
-      <div class="hint">毎年財源25を使い、自動で執行されます。</div>`;
+      <div class="hint">毎年クレジット25を使い、自動で執行されます。</div>`;
     if (S.flags.empire) h += `<h3 class="serif">国家方針</h3><div class="kv"><span>${S.doctrine ? DOCTRINES[S.doctrine].name : '未定'}</span></div><div class="hint">${S.doctrine ? DOCTRINES[S.doctrine].desc : ''}<br>変更は玉座の間の「国家方針の転換」から（勅命1）。</div>`;
     if (S.flags.chancellor && S.brokeYears) h += `<div class="hint warn">⚠ 予算を払えない年が${S.brokeYears}年続いている（3年で軍が反乱）</div>`;
     return h;
   }
 
   function renderTabs() {
-    const T = [['throne', '玉座の間'], ...(isMobile() ? [['status', '情勢']] : []), ['map', '銀河図・行幸'], ['sith', 'シスの系譜'], ['guard', '近衛兵'], ['staff', '人事'], ['org', '組織'], ['diplo', '外交'], ['plan', '大計画'], ...(isMobile() ? [['log', '報告']] : []), ['chronicle', '年代記']];
+    const T = [['throne', '玉座の間'], ...(isMobile() ? [['status', '情勢']] : []), ['map', '銀河図・行幸'], ['sith', 'シスの系譜'], ['guard', '近衛兵'], ['staff', '人事'], ['org', '組織'], ['fleet', '艦隊'], ['diplo', '外交'], ['plan', '大計画'], ...(isMobile() ? [['log', '報告']] : []), ['chronicle', '年代記']];
     $('tabs').innerHTML = T.map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.k; Sound.click(); render(); });
   }
@@ -82,7 +84,7 @@ const UI = (() => {
     if (!f.chancellor) {
       const r = [];
       r.push(S.res.support >= 55 ? '支持55に達しました。<b>「不信任決議を誘導」</b>が可能です' : `支持55で<b>不信任決議</b>（現在 ${S.res.support}）`);
-      r.push(`支持68と財源120で<b>正攻法の選挙戦</b>`);
+      r.push(`支持68とクレジット120で<b>正攻法の選挙戦</b>`);
       r.push(`諜報45以上なら<b>議長の醜聞を暴く</b>（謀略の高い密偵頭が鍵）`);
       if (apprentice()) r.push(`弟子に<b>議長を暗殺</b>させる手も……危険ですが`);
       return '最高議長への道はいくつもございます。<br>・' + r.join('<br>・');
@@ -130,7 +132,7 @@ const UI = (() => {
     return `<button class="act ${a.grand ? 'grand' : ''} ${st ? 'dis' : ''}" data-id="${a.id}" title="${st || ''}">
       <span class="act-i">${a.icon}</span><span class="act-n">${actionName(a)}</span>
       <span class="act-d">${desc}</span>
-      <span class="act-c">${a.cost ? `財源 ${a.cost} ・ ` : ''}勅命 1${st ? `<em>${st}</em>` : ''}</span></button>`;
+      <span class="act-c">${a.cost ? `クレジット ${a.cost} ・ ` : ''}勅命 1${st ? `<em>${st}</em>` : ''}</span></button>`;
   }
 
   function viewThrone() {
@@ -248,7 +250,7 @@ const UI = (() => {
       ${rankBox(a)}${stats(a)}${bar('忠誠', a.loyalty, 100, 'green')}${bar('野心', a.ambition, 100, 'red')}${inner || ''}</div>`;
   }
   function loyaltyBtns(a) {
-    return `<button class="btn sm" data-reward="${a.id}" ${S.res.credits < 20 ? 'disabled' : ''}>褒賞を与える<small>財源20・忠誠+10</small></button>
+    return `<button class="btn sm" data-reward="${a.id}" ${S.res.credits < 20 ? 'disabled' : ''}>褒賞を与える<small>クレジット20・忠誠+10</small></button>
       <button class="btn sm" data-intim="${a.id}" ${a.intimYear === S.year ? 'disabled' : ''}>${a.kind === 'force' ? '威圧する' : '叱責する'}<small>野心-12・忠誠-3（年1回）</small></button>`;
   }
   function viewSith() {
@@ -304,15 +306,15 @@ const UI = (() => {
     const ownerCards = owners.map(p => { const gs = guardsOf(p.id); return `<div class="gcard"><div class="gcard-h">${Art.portrait(p.portrait)}<div><b>${dn(p)}</b><div class="sm dim">${roleName(p)}${S.heir === p.id ? '・後継者' : ''}</div><div class="sm">${rankName(p)}・護衛 ${gs.length}/${guardCapFor(p)}人　守りの力 ${guardPower(p.id)}</div></div></div>${gs.map(row).join('') || '<div class="dim sm">護衛なし（刺客や決闘で命を落としやすい）</div>'}</div>`; }).join('');
     const shadow = S.people.filter(p => p.role && inShadow(p) && p.status !== 'dead');
     return `<div class="hint top">${gt}は陛下の身辺を守り、謀反人や刺客を阻みます。余った者は<b>弟子・手駒・重臣の護衛</b>につけられ、刺客や決闘で主の身代わりとなって命を救います。主の謀反を阻むこともあります。<br>
-      陛下の${gt}の定員は時代とともに増えます（議員2・議長4・非常時大権6・皇帝10）。${gt}をつけられるのは陛下・新皇帝（10人）、${rankNameOf(6)}（6人）、${rankNameOf(5)}（4人）だけ。${rankNameOf(4)}には精鋭トルーパー3名、${rankNameOf(3)}にはトルーパー2名が自動で護衛につきます（部署の「兵の質向上」「要人警護」で強くなる）。俸給は1人あたり毎年財源2。</div>
-      <div class="app-btns"><button class="btn grandb" data-go-trial ${actionState(ACTIONS.find(a => a.id === 'guardtrial')) ? 'disabled' : ''}>🛡 ${gt}の選抜（勅命1・財源30）</button>
+      陛下の${gt}の定員は時代とともに増えます（議員2・議長4・非常時大権6・皇帝10）。${gt}をつけられるのは陛下・新皇帝（10人）、${rankNameOf(6)}（6人）、${rankNameOf(5)}（4人）だけ。${rankNameOf(4)}には精鋭トルーパー3名、${rankNameOf(3)}にはトルーパー2名が自動で護衛につきます（部署の「兵の質向上」「要人警護」で強くなる）。俸給は1人あたり毎年クレジット2。</div>
+      <div class="app-btns"><button class="btn grandb" data-go-trial ${actionState(ACTIONS.find(a => a.id === 'guardtrial')) ? 'disabled' : ''}>🛡 ${gt}の選抜（勅命1・クレジット30）</button>
         <button class="btn" data-autoguard>自動編成<small>強い者を陛下に、残りを重要人物へ</small></button></div>
       <h3 class="serif">陛下の${gt}（${eg.length}/${empCap()}人・守りの力 ${guardPower('emperor')}）</h3>
       <div class="gcard emp">${eg.map(row).join('') || '<div class="warn sm">陛下を守る者がいない！</div>'}</div>
       <h3 class="serif">重要人物の護衛</h3><div class="gcards">${ownerCards || '<p class="dim">${gt}をつけられる人物がいない（${rankNameOf(5)}以上）。</p>'}</div>
       ${(() => { const es = S.people.filter(p => p.role && p.status === 'active' && escortInfo(p)); return es.length ? `<h3 class="serif">トルーパーの護衛（自動）</h3><div class="gcard">${es.map(p => { const e = escortInfo(p); return `<div class="grow"><span class="gname">${dn(p)}</span><span class="gstat">${rankName(p)}・${e.name}×${e.n}（武勇 ${e.skill}）</span></div>`; }).join('')}</div>` : ''; })()}${shadow.length ? `<div class="hint">影で働くシス（${shadow.map(dn).join('、')}）には帝国樹立まで護衛をつけられない。</div>` : ''}
       <h3 class="serif">予備（${reserve.length}人）</h3><div class="gcard">${reserve.map(row).join('') || '<div class="dim sm">予備の者はいない。</div>'}</div>
-      ${troopCap('emperor') ? `<h3 class="serif">直属部隊</h3><div class="hint">陛下と、${RANKS.empire[RANKS.TOP]}の位にある者だけが直属部隊を持てます。クーデターや謀反に備え、預けた者の任務（反乱軍掃討・前線・制圧・ジェダイ狩り）を強めます。兵8につき毎年財源1。</div>
+      ${troopCap('emperor') ? `<h3 class="serif">直属部隊</h3><div class="hint">陛下と、${RANKS.empire[RANKS.TOP]}の位にある者だけが直属部隊を持てます。クーデターや謀反に備え、預けた者の任務（反乱軍掃討・前線・制圧・ジェダイ狩り）を強めます。兵8につき毎年クレジット1。</div>
       <div class="gcard emp"><div class="grow"><span class="gname">陛下の直属部隊</span><span class="gstat">兵力 <b>${troopsOf('emperor')}</b> / ${troopCap('emperor')}</span></div>
         ${troopHolders().map(p => `<div class="grow"><span class="gname">${dn(p)}</span><span class="gstat">兵力 <b>${troopsOf(p.id)}</b> / ${troopCap(p.id)}</span><span class="app-btns" style="margin-left:auto"><button class="btn sm" data-troop="${p.id}:10">10を預ける</button><button class="btn sm" data-troop="${p.id}:-10">10を戻す</button></span></div>`).join('') || `<div class="dim sm">${RANKS.empire[RANKS.TOP]}の位にある者がいない。</div>`}</div>` : ''}`;
   }
@@ -344,7 +346,7 @@ const UI = (() => {
       </div>
       <div class="dl">目的（複数選択・4つまで。多いほど力は分散する）</div>
       <div class="purposes">${Object.entries(cats).map(([c, list]) => `<div class="pcat"><div class="pcat-h">${c}</div>${list.map(([k, v]) => `<label class="pchk ${D.purposes.includes(k) ? 'on' : ''}"><input type="checkbox" data-pur="${k}" ${D.purposes.includes(k) ? 'checked' : ''}><span>${v.name}<small>${v.desc}・${STAT_NAMES[v.st]}</small></span></label>`).join('')}</div>`).join('')}</div>
-      <div class="dfoot"><span class="sm">${ch ? `部署の力（目的1つあたり・統率基準）：<b>${preview}</b>` : '長官を任命すると部署の力がわかります'}　${free ? `<b class="gold">創設無料（残り${S.org.free}）</b>` : ed ? `追加費用 財源${cost}` : `創設：勅命1・財源${cost}`}</span>
+      <div class="dfoot"><span class="sm">${ch ? `部署の力（目的1つあたり・統率基準）：<b>${preview}</b>` : '長官を任命すると部署の力がわかります'}　${free ? `<b class="gold">創設無料（残り${S.org.free}）</b>` : ed ? `追加費用 クレジット${cost}` : `創設：勅命1・クレジット${cost}`}</span>
         <span class="app-btns"><button class="btn" data-dcancel>やめる</button><button class="btn grandb" data-dsave>${ed ? '改編する' : '創設する'}</button></span></div>
     </div>`;
   }
@@ -355,7 +357,7 @@ const UI = (() => {
     const e = newEmperor(), sup = S.org.supreme && P(S.org.supreme), tops = S.people.filter(p => p.role && p.status === 'active' && p.rank >= RANKS.TOP && !isNewEmp(p));
     const total = S.depts.reduce((t, d) => t + deptHeads(d.v), 0), upk = S.depts.reduce((t, d) => t + deptUpkeep(d.v), 0);
     return `<div class="hint">帝国の組織図です。部署はいくつでも（${DEPT_MAX}まで）設けられ、それぞれ長官・補佐・人員・目的を陛下が決めます。部署は毎年自動で働き、長官と補佐は功績を積みます。<br>
-      人員 合計 <b>${fmtHeads(total)}</b>・維持費 毎年 <b>${upk}</b>　スター・デストロイヤー <b>${S.isd}</b>隻・兵の練度 <b>${S.quality}</b></div>
+      人員 合計 <b>${fmtHeads(total)}</b>・維持費 毎年 <b>${upk}</b>　艦隊戦力 <b>${fleetPower()}</b>・兵の練度 <b>${S.quality}</b></div>
       <div class="ochart top">${S.flags.abdicated && e ? `<div class="onode emp">${Art.portrait('emperor')}<div><b>パルパティーン</b><small>大帝（上皇）── 陛下</small></div></div>${node(e, '銀河皇帝（新皇帝）', 'emp')}` : `<div class="onode emp">${Art.portrait('emperor')}<div><b>パルパティーン</b><small>銀河皇帝 ── 陛下</small></div></div>`}</div>
       <div class="oline"></div>
       <div class="ochart">${Object.keys(POSTS).filter(k => POSTS[k].avail()).map(k => node(holder(k), POSTS[k].name())).join('')}</div>
@@ -369,7 +371,7 @@ const UI = (() => {
         <div class="tags">${d.purposes.map(k => `<span class="tag">${DEPT_PURPOSES[k].name} ${deptPower(d, DEPT_PURPOSES[k].st)}</span>`).join('')}</div>
         ${d.last ? `<div class="sm dim">昨年：${d.last}</div>` : ''}
         <div class="app-btns"><button class="btn sm" data-dedit="${d.id}">改編</button><button class="btn sm" data-ddel="${d.id}">解体</button></div></div>`; }).join('') || '<div class="dim">まだ部署がない。</div>'}</div>
-      ${draft ? designer() : `<div class="app-btns"><button class="btn grandb" data-dnew ${S.depts.length >= DEPT_MAX ? 'disabled' : ''}>＋ 新しい部署を創設する${S.org.free > 0 ? `（無料・残り${S.org.free}）` : '（勅命1）'}</button><button class="btn" data-recruit>将校を登用する（財源15）</button></div>`}
+      ${draft ? designer() : `<div class="app-btns"><button class="btn grandb" data-dnew ${S.depts.length >= DEPT_MAX ? 'disabled' : ''}>＋ 新しい部署を創設する${S.org.free > 0 ? `（無料・残り${S.org.free}）` : '（勅命1）'}</button><button class="btn" data-recruit>将校を登用する（クレジット15）</button></div>`}
       <h3 class="serif">階級の定員</h3>
       <div class="gcard">${[6, 5, 4, 3, 2, 1].map(r => `<div class="grow"><span class="gname">${rankNameOf(r)}</span><span class="gstat">${rankCount(r)}人${RANKS.limit[r] != null ? ` / 定員 ${RANKS.limit[r]}` : r === 6 ? '（陛下が任じる限り上限なし）' : r <= 3 ? '（名もなき将校は数えきれない）' : ''}</span></div>`).join('')}</div>`;
   }
@@ -389,6 +391,38 @@ const UI = (() => {
     view.querySelectorAll('[data-pur]').forEach(cb => cb.onchange = () => { const k = cb.dataset.pur; if (cb.checked) { if (draft.purposes.length >= 4) { toast('目的は4つまで'); cb.checked = false; return; } draft.purposes.push(k); } else draft.purposes = draft.purposes.filter(x => x !== k); rr(); });
     const os = view.querySelector('#o-sup'); if (os) os.onchange = () => { S.org.supreme = os.value || null; rr(); };
   }
+  /* ---- 艦隊 ---- */
+  const orderN = {};
+  function viewFleet() {
+    shipSeed();
+    const st = d => `<span class="sst">火力 <b>${d.atk}</b></span><span class="sst">装甲 <b>${d.def}</b></span><span class="sst">速度 <b>${d.spd}</b></span><span class="sst">総合 <b>${rateShip(d)}</b></span>`;
+    const cats = Object.entries(SHIP_CATS).map(([c, C]) => {
+      const all = designsOf(c).sort((a, b) => rateShip(b) - rateShip(a)), best = all[0];
+      const q = S.ships.queue.filter(x => design(x.id) && design(x.id).cat === c);
+      const ds = all.filter(d => d === best || d.count > 0 || q.some(x => x.id === d.id)), old = all.filter(d => !ds.includes(d));
+      return `<h3 class="serif">${C.name}<small class="dim">　保有 ${ds.reduce((t, d) => t + d.count, 0)}${C.unit}${q.length ? `・建造中 ${q.reduce((t, x) => t + x.n, 0)}` : ''}</small></h3>
+        ${ds.length ? ds.map(d => { const n = orderN[d.id] || 1; return `<div class="ship ${d === best ? 'best' : ''}">
+          <div class="ship-h"><input class="ship-name" data-sname="${d.id}" value="${d.name.replace(/"/g, '&quot;')}" maxlength="40"><button class="btn sm" data-rename="${d.id}">改名</button>${d === best ? '<span class="tag newest">★最新鋭</span>' : ''}</div>
+          <div class="ship-s">${st(d)}<span class="sst">単価 <b>${shipCost(d, 1)}</b></span><span class="sst">建造 <b>${d.months}</b>か月</span><span class="sst">保有 <b>${d.count}</b>${C.unit}</span></div>
+          <div class="ship-o"><input type="range" min="1" max="${C.maxOrder}" value="${n}" data-on="${d.id}"><span class="sm">×<b id="on-${d.id}">${n}</b>${C.unit}＝<b id="oc-${d.id}">${shipCost(d, n)}</b>クレジット</span><button class="btn sm ordb" data-order="${d.id}">発注</button></div>
+        </div>`; }).join('') : `<div class="dim sm">${c === 'ssd' ? '設計がまだない。部署の目的「スーパー・スター・デストロイヤーの設計」で開発できる（帝国樹立後）。' : 'まだ配備されていない。'}</div>`}
+        ${old.length ? `<details class="sm dim"><summary>旧設計 ${old.length}件（保有なし）</summary>${old.map(d => `<div>${d.name}　総合${rateShip(d)}　<button class="btn sm" data-order1="${d.id}">1${C.unit}発注</button></div>`).join('')}</details>` : ''}
+        ${q.map(x => `<div class="sm dim">🛠 ${design(x.id).name} ×${x.n} ── 就役まであと${x.left}か月</div>`).join('')}`;
+    }).join('');
+    const owners = shuttleOwners(), shuttles = designsOf('shuttle');
+    return `<div class="hint">艦隊戦力 <b>${fleetPower()}</b>（反乱軍の伸びを抑え、総攻撃・戦争を有利に）。建造費の割引 ${S.shipDiscount || 0}%（部署の目的「軍需産業との契約」）。維持費は毎年 単価×5%。<br>
+      新型は、部署の目的「〜の設計」（技術）で試作され、<b>既存の最高を上回ったときだけ</b>報告されます。発注数と名称は陛下が決めます。</div>
+      ${cats}
+      <h3 class="serif">専用シャトル</h3><div class="hint">陛下・新皇帝・${rankNameOf(5)}以上の者に専用シャトルを割り当てると、移動中の襲撃に強くなります（装甲と速度が守りの力に加わる）。</div>
+      <div class="gcard">${owners.map(o => `<div class="grow"><span class="gname">${ownerName(o)}</span><select data-shut="${o}"><option value="">── なし ──</option>${shuttles.map(d => `<option value="${d.id}" ${S.ships.shuttle[o] === d.id ? 'selected' : ''}>${d.name}（装甲${d.def}・速度${d.spd}／保有${d.count}）</option>`).join('')}</select><span class="gstat">守り +${shuttleBonus(o)}</span></div>`).join('')}</div>`;
+  }
+  function bindFleet(view, on) {
+    on('[data-rename]', b => { const d = design(b.dataset.rename), i = view.querySelector(`[data-sname="${d.id}"]`); const v = i.value.trim().slice(0, 40); if (!v) return; log(`【命名】${d.name} を「${v}」と改名`); d.name = v; toast(`「${v}」と名付けた`); save(); render(); });
+    view.querySelectorAll('[data-on]').forEach(r => r.oninput = () => { const d = design(r.dataset.on), n = +r.value; orderN[d.id] = n; view.querySelector('#on-' + d.id).textContent = n; view.querySelector('#oc-' + d.id).textContent = shipCost(d, n); });
+    on('[data-order]', b => { const id = b.dataset.order, err = orderShips(id, orderN[id] || 1); if (err) return toast(err); Sound.stomp(); toast(`${design(id).name} ×${orderN[id] || 1} を発注した`); save(); render(); });
+    on('[data-order1]', b => { const err = orderShips(b.dataset.order1, 1); if (err) return toast(err); toast('発注した'); save(); render(); });
+    view.querySelectorAll('[data-shut]').forEach(sl => sl.onchange = () => { const err = assignShuttle(sl.dataset.shut, sl.value); if (err) toast(err); save(); render(); });
+  }
   function viewDiplo() {
     const cards = S.factions.map(f => {
       const d = fdef(f.id);
@@ -397,7 +431,7 @@ const UI = (() => {
         ${bar('関係', f.rel, 100, f.rel <= 20 ? 'warn' : f.rel >= 70 ? 'green' : '')}
         <div class="sm">友好・同盟時：<b>${d.ally}</b></div><div class="sm dim">敵対時：${d.hostile}</div>
         <div class="app-btns">
-          <button class="btn sm" data-dip="${f.id}:envoy" ${S.ap < 1 || S.res.credits < 20 ? 'disabled' : ''}>使節を送る<small>勅命1・財源20・関係+</small></button>
+          <button class="btn sm" data-dip="${f.id}:envoy" ${S.ap < 1 || S.res.credits < 20 ? 'disabled' : ''}>使節を送る<small>勅命1・クレジット20・関係+</small></button>
           ${!f.treaty ? `<button class="btn sm grandb" data-dip="${f.id}:treaty" ${S.ap < 1 || f.rel < 60 ? 'disabled' : ''}>条約を結ぶ<small>勅命1・関係60以上</small></button>` : ''}
           <button class="btn sm" data-dip="${f.id}:threat" ${S.ap < 1 || S.res.military < 60 ? 'disabled' : ''}>艦隊で威圧<small>勅命1・軍事60以上・関係-18</small></button>
         </div></div>`;
@@ -413,9 +447,9 @@ const UI = (() => {
     const eroutes = { speech: 'オーダー66と演説', legal: '元老院による改編', coup: '軍事クーデター' };
     const stage = (title, done, chosen, opts) => `<div class="stage ${done ? 'done' : ''}"><h4 class="serif">${done ? '✔' : '▶'} ${title}${chosen ? `：<b>${chosen}</b>` : ''}</h4>${done ? '' : `<ul>${opts.map(o => `<li>${o}</li>`).join('')}</ul>`}</div>`;
     return `<h3 class="serif">陛下の大計 ─ 道は一つではない</h3>
-      ${stage('第一幕：最高議長への道', f.chancellor, routes[f.chancellorRoute], ['<b>不信任決議</b>：支持55。危機（ナブー封鎖）に乗じる', '<b>正攻法の選挙戦</b>：支持68・財源120。疑念が減る', '<b>議長の醜聞を暴く</b>：諜報45・支持40。謀略次第で成否が分かれ、失敗すると疑念+25', '<b>議長の暗殺</b>：弟子と支持35。成功しても疑念+28、失敗なら弟子が負傷し疑念+40'])}
+      ${stage('第一幕：最高議長への道', f.chancellor, routes[f.chancellorRoute], ['<b>不信任決議</b>：支持55。危機（ナブー封鎖）に乗じる', '<b>正攻法の選挙戦</b>：支持68・クレジット120。疑念が減る', '<b>議長の醜聞を暴く</b>：諜報45・支持40。謀略次第で成否が分かれ、失敗すると疑念+25', '<b>議長の暗殺</b>：弟子と支持35。成功しても疑念+28、失敗なら弟子が負傷し疑念+40'])}
       ${stage('第二幕：銀河帝国への道', f.empire, eroutes[f.empireRoute], ['<b>史実の道</b>：クローン軍→開戦→非常時大権→オーダー66→帝国演説', '<b>合法の道</b>：非常時大権を得て支持88で元老院が帝政を承認。ジェダイが残り、後で粛清が必要', '<b>覇道</b>：クローン軍を得て、軍事力110と忠実な軍司令官（統率70・忠誠60）でクーデター。戦争不要だが支持-30、反乱同盟が即座に蜂起'])}
-      ${stage('第三幕：帝国の存続と安定', g[1].ok && g[2].ok, null, ['<b>人事</b>：宰相・保安局長・軍最高司令官・兵器開発局長・グランド・モフを任命', '<b>国家方針</b>：恐怖支配／懐柔／軍拡／諸星系協調', '<b>外交</b>：諸勢力と条約を結び、財源や軍事力の援助を得る', '<b>軍事</b>：デス・スター、反乱軍基地への総攻撃、エンドアの罠'])}
+      ${stage('第三幕：帝国の存続と安定', g[1].ok && g[2].ok, null, ['<b>人事</b>：宰相・保安局長・軍最高司令官・兵器開発局長・グランド・モフを任命', '<b>国家方針</b>：恐怖支配／懐柔／軍拡／諸星系協調', '<b>外交</b>：諸勢力と条約を結び、クレジットや軍事力の援助を得る', '<b>軍事</b>：デス・スター、反乱軍基地への総攻撃、エンドアの罠'])}
       ${stage('終幕：継承', heirOk(S.heir ? P(S.heir) : null), S.heir ? dn(P(S.heir)) : null, ['シスの弟子に継がせる「シスの帝国」', '宰相か軍最高司令官に継がせる「人の帝国」'])}
       <h3 class="serif">史実のパルパティーンとの比較</h3>
       <div class="hint">正史で皇帝が成したこと。同じ道を歩むも、別の道を選ぶも陛下の自由です。</div>
@@ -423,7 +457,7 @@ const UI = (() => {
       <h3 class="serif">最終評価の条件（崩御時に判定）</h3><ul class="plan">${g.map(x => `<li class="${x.ok ? 'done' : ''}">${x.ok ? '✔' : '□'} ${x.label}</li>`).join('')}</ul>
       <h3 class="serif">破滅の道</h3><ul class="plan sm">
         <li>疑念100 ─ ジェダイに正体を暴かれる（オーダー66前）</li><li>支持5以下 ─ 罷免・失脚（帝国樹立前）</li>
-        <li>分離主義勢力100 ─ クローン戦争に敗北</li><li>予算（財源25）を払えない年が3年続く ─ 財政破綻</li>
+        <li>分離主義勢力100 ─ クローン戦争に敗北</li><li>予算（クレジット25）を払えない年が3年続く ─ 財政破綻</li>
         <li>軍の長のクーデター／弟子・手駒の裏切り</li><li>4勢力以上が敵対し支持20未満 ─ 銀河内乱</li><li>反乱勢力100 ─ 帝国崩壊</li></ul>
       <div class="hint">4つすべてを満たして<b>老衰で崩御</b>すれば「S ─ 永遠なる帝国」。暗黒面が高いほど老いは遅くなり、「静養」「ナブーへの行幸」で健康を回復できます。</div>`;
   }
@@ -433,7 +467,7 @@ const UI = (() => {
   }
 
   function renderView() {
-    const v = { status: () => `<div class="m-status">${leftHTML()}</div>`, log: () => `<h3 class="serif">侍従官の報告</h3><div class="chron">${S.log.slice(-60).reverse().map(l => `<div class="logi ${l.cls}"><span>${yearStr(l.y)}</span>${l.text}</div>`).join('')}</div>`, throne: viewThrone, map: viewMap, sith: viewSith, guard: viewGuard, staff: viewStaff, org: viewOrg, diplo: viewDiplo, plan: viewPlan, chronicle: viewChronicle }[tab]();
+    const v = { status: () => `<div class="m-status">${leftHTML()}</div>`, log: () => `<h3 class="serif">侍従官の報告</h3><div class="chron">${S.log.slice(-60).reverse().map(l => `<div class="logi ${l.cls}"><span>${yearStr(l.y)}</span>${l.text}</div>`).join('')}</div>`, throne: viewThrone, map: viewMap, sith: viewSith, guard: viewGuard, staff: viewStaff, org: viewOrg, fleet: viewFleet, diplo: viewDiplo, plan: viewPlan, chronicle: viewChronicle }[tab]();
     $('view').innerHTML = v;
     const view = $('view');
     bindLeft(view);
@@ -441,6 +475,7 @@ const UI = (() => {
     on('.act[data-id]', b => doAction(b.dataset.id));
     on('[data-go]', b => { tab = b.dataset.go; render(); });
     if (tab === 'org') bindOrg(view, on);
+    if (tab === 'fleet') bindFleet(view, on);
     on('.pl', g => { selPlanet = g.dataset.id; Sound.click(); renderView(); });
     const vb = $('btn-visit'); if (vb) vb.onclick = () => visit(vb.dataset.id);
     view.querySelectorAll('[data-dir]').forEach(s => s.onchange = () => {
@@ -511,7 +546,8 @@ const UI = (() => {
   function render() {
     if (!S) return;
     renderTop(); renderLeft(); renderTabs(); renderView(); renderLog();
-    $('ap-hint').innerHTML = S.ap > 0 ? `残りの勅命：<b>${S.ap}</b>　<span class="long">（使い切らずに年を終えることもできます）</span>` : '今年の勅命はすべて下されました。';
+    $('ap-hint').innerHTML = `勅命 <b>${S.ap}</b>/${S.apMax}${S.ap < S.apMax ? `　<span class="long">次の勅命まで${monthsToAp()}か月</span>` : '　<span class="long">（満杯。使わないと溜まらない）</span>'}`;
+    drawCtl();
   }
 
   function modal({ portrait, speaker, title, body, choices }) {
@@ -542,6 +578,41 @@ const UI = (() => {
     const t = $('toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 3800);
   }
+  /* 月ごとの報告：重要なものはその場で知らせる */
+  function feed(lines) {
+    const imp = lines.filter(l => /[★✝⚠⚡▲🛡]/.test(l) || l.startsWith('【'));
+    imp.slice(0, 3).forEach((l, i) => setTimeout(() => {
+      const box = $('feed'); if (!box) return;
+      const d = document.createElement('div'); d.className = 'feedi' + (/[✝⚠⚡]/.test(l) ? ' bad' : /★|▲/.test(l) ? ' good' : '');
+      d.innerHTML = `<span>${yearStr(S.year)} ${S.month}月</span>${l}`; box.prepend(d);
+      while (box.children.length > 4) box.lastChild.remove();
+      setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 600); }, 7000);
+    }, i * 500));
+    const fe = document.activeElement;
+    if (fe && $('view').contains(fe) && /INPUT|SELECT|TEXTAREA/.test(fe.tagName)) { renderTop(); renderLeft(); renderLog(); }   // 入力中は画面を書き換えない
+    else render();
+  }
+  /* ---- 時の流れ：一時停止と速度 ---- */
+  const MONTH_MS = /[?&]fast/.test(location.search) ? 500 : 10000;
+  let speed = +(localStorage.getItem('ed_speed') || 1), paused = false, acc = 0, lastT = performance.now();
+  function overlayOpen() { return !$('modal').classList.contains('hidden') || !$('cine').classList.contains('hidden') || !!document.getElementById('mg'); }
+  function drawCtl() {
+    const c = $('timectl'); if (!c) return;
+    c.innerHTML = `<button class="btn tbtn ${paused ? 'go' : ''}" data-tp>${paused ? '▶ 再開' : '⏸ 停止'}</button>${[0.5, 1, 2, 4].map(v => `<button class="btn sm spd ${speed === v && !paused ? 'on' : ''}" data-sp="${v}">${v === 0.5 ? '×½' : '×' + v}</button>`).join('')}<span class="sm dim long">1か月＝${Math.round(MONTH_MS / speed / 100) / 10}秒</span>`;
+    c.querySelector('[data-tp]').onclick = () => { paused = !paused; Sound.click(); drawCtl(); };
+    c.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { speed = +b.dataset.sp; paused = false; localStorage.setItem('ed_speed', speed); Sound.click(); drawCtl(); });
+  }
+  setInterval(() => {
+    const now = performance.now(), dt = now - lastT; lastT = now;
+    if (!S || S.over || S.ended || $('game').classList.contains('hidden')) return;
+    const bar = document.getElementById('clock-bar');
+    const stop = paused || busy || overlayOpen();
+    document.body.classList.toggle('timestop', stop);
+    if (!stop) { acc += dt * speed; if (acc >= MONTH_MS) { acc = 0; monthTick(); } }
+    if (bar) bar.style.width = Math.min(100, acc / MONTH_MS * 100) + '%';
+  }, 100);
+  document.addEventListener('keydown', e => { if (e.code === 'Space' && S && !$('game').classList.contains('hidden') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); paused = !paused; drawCtl(); } });
+  function setPaused(v) { paused = v; drawCtl(); }
   function pops(items) {
     const box = $('pops'); if (!box || !S) return;
     items.slice(0, 4).forEach(([t, up], i) => setTimeout(() => {
@@ -560,8 +631,8 @@ const UI = (() => {
       setTimeout(end, 1500); d.onclick = end;
     });
   }
-  function goTab(k) { tab = k; if (k === 'org' && !draft && !S.depts.length) draft = newDraft(DEPT_PRESETS[0]); }
-  return { render, modal, briefing, final, toast, pops, stamp, yearFlip, goTab };
+  function goTab(k) { tab = k; if (k === 'fleet' || k === 'org') paused = true; if (k === 'org' && !draft && !S.depts.length) draft = newDraft(DEPT_PRESETS[0]); }
+  return { render, modal, briefing, final, toast, pops, stamp, yearFlip, goTab, feed, setPaused };
 })();
 
 /* ====== 起動 ====== */
@@ -587,13 +658,13 @@ const UI = (() => {
   };
   $('btn-continue').onclick = async () => {
     Sound.ensure(); S = load(); if (!S) return;
-    enter(); UI.render(); UI.toast(`${yearStr(S.year)}、治世を再開する`);
+    enter(); UI.render(); UI.toast(`${yearStr(S.year)} ${S.month || 1}月、治世を再開する`);
   };
   $('btn-howto').onclick = () => {
     $('modal').innerHTML = `<div class="modal-box"><div class="m-main"><h2 class="serif">遊び方</h2><div class="m-body howto">
-      <p>あなたはシスの暗黒卿<b>ダース・シディアス</b>。1年ずつ時が進むターン制ストラテジーです。史実をなぞる必要はありません──<b>あなたがパルパティーンとなって、この銀河を生きてください。</b></p>
+      <p>あなたはシスの暗黒卿<b>ダース・シディアス</b>。時が刻一刻と流れるリアルタイム・ストラテジーです（1か月＝約10秒。⏸でいつでも止められ、×½〜×4で速さを変えられます。スペースキーでも停止）。出来事はその場で報告され、判断を仰ぐときは時が止まります。史実をなぞる必要はありません──<b>あなたがパルパティーンとなって、この銀河を生きてください。</b></p>
       <p><b>■ 三幕の大計</b>　①最高議長になる（不信任／選挙／醜聞／暗殺）②銀河帝国を築く（オーダー66と演説／元老院の合法改編／軍事クーデター）③帝国を保つ（人事・国家方針・外交・軍事）。最後に後継者を定め、<b>老衰で天寿を全う</b>すれば勝利です。</p>
-      <p><b>■ 勅命</b>　毎年3回（非常時大権・帝国樹立で4回）。金色の「大計画」は物語を進める重要な決断です。</p>
+      <p><b>■ 勅命</b>　時とともに溜まります（年に3回ぶん、非常時大権・帝国樹立で4回ぶん）。金色の「大計画」は物語を進める重要な決断です。</p>
       <p><b>■ 二人の掟</b>　弟子は常にただ一人。ほかに暗黒面へ引き入れた者は「手駒（弟子の予備）」となり、弟子が斃れたときにだけ昇格できます。シスは自分で考えて動き、勅命を与えれば最優先で従います。</p>
       <p><b>■ 人事</b>　副議長（宰相）・密偵頭（保安局長）・軍司令官・兵器開発局長・グランド・モフ。人物ごとに<b>武勇・統率・政略・謀略・技術</b>の能力があり、適材適所が効きます。野心家に軍を任せるとクーデターの危険も。</p>
       <p><b>■ 外交</b>　通商連合・銀行グループ・ハット・クワット・ウーキー・モン・カラマリ。友好・同盟なら毎年恩恵、敵対すれば害。</p>
@@ -605,5 +676,4 @@ const UI = (() => {
     $('modal').classList.remove('hidden');
     $('howto-close').onclick = () => $('modal').classList.add('hidden');
   };
-  $('btn-end').onclick = () => { Sound.click(); endTurn(); };
 })();

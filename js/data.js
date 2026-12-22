@@ -1,6 +1,6 @@
 'use strict';
 /* ====== 静的データ ====== */
-const RES_NAMES = { credits: '財源', support: '支持', fear: '恐怖', military: '軍事力', intel: '諜報', darkside: '暗黒面', health: '健康', exposure: '疑念' };
+const RES_NAMES = { credits: 'クレジット', support: '支持', fear: '恐怖', military: '軍事力', intel: '諜報', darkside: '暗黒面', health: '健康', exposure: '疑念' };
 const STAT_NAMES = { force: '武勇', command: '統率', politics: '政略', intrigue: '謀略', tech: '技術' };
 
 const PLANETS = [
@@ -8,7 +8,7 @@ const PLANETS = [
   { id: 'alderaan', name: 'オルデラン', x: 395, y: 210, control: 55, theme: 'naboo', note: '平和を愛するコア惑星。ベイル・オーガナ議員の故郷。' },
   { id: 'naboo', name: 'ナブー', x: 560, y: 500, control: 50, theme: 'naboo', note: '陛下の故郷。静養すれば健康が回復する。' },
   { id: 'kashyyyk', name: 'キャッシーク', x: 330, y: 520, control: 25, theme: 'forest', note: 'ウーキーの森林惑星。' },
-  { id: 'kessel', name: 'ケッセル', x: 190, y: 330, control: 20, theme: 'desert', note: 'スパイス鉱山。財源の宝庫。' },
+  { id: 'kessel', name: 'ケッセル', x: 190, y: 330, control: 20, theme: 'desert', note: 'スパイス鉱山。クレジットの宝庫。' },
   { id: 'hoth', name: 'ホス', x: 260, y: 130, control: 5, theme: 'ice', note: '辺境の氷の惑星。' },
   { id: 'endor', name: 'エンドア', x: 160, y: 470, control: 10, theme: 'forest', note: '辺境の森林衛星。' },
   { id: 'kamino', name: 'カミーノ', x: 800, y: 560, control: 20, theme: 'kamino', note: '嵐の海洋惑星。クローン製造の地。' },
@@ -82,25 +82,33 @@ const GOALS = {
   rebels: { name: '反乱の鎮圧', stat: 'command', desc: '反乱軍を掃討し、基地を探す', mission: () => S.rebels.active && !S.rebels.crushed ? 'rebels' : 'intel' },
   stability: { name: '安定統治と外交', stat: 'politics', desc: '諸勢力との関係と星系の支配を固める', mission: () => 'conquer' },
   military: { name: '軍備の増強', stat: 'command', desc: '軍事力と陛下の直属部隊を増やす', mission: () => S.flags.warStarted && !S.flags.warEnded ? 'war' : 'conquer' },
-  wealth: { name: '国庫の充実', stat: 'politics', desc: '財源を集める', mission: () => 'politics' },
+  wealth: { name: '国庫の充実', stat: 'politics', desc: 'クレジットを集める', mission: () => 'politics' },
 };
 
 /* ====== 帝国の部署（陛下が自ら設計する） ======
    目的は複数選べる。数が多いほど力は分散する。st は長官の能力のうち効く能力 */
 const DEPT_PURPOSES = {
-  isd: { cat: '軍事', name: 'スター・デストロイヤーの補充', st: 'command', desc: '艦隊を増やす（軍事力）', run: m => { const k = Math.round(m * 3); S.isd = (S.isd || 0) + Math.max(1, Math.round(m * 4)); add('military', k + 1); return `スター・デストロイヤー +${Math.max(1, Math.round(m * 4))}隻（軍事力 +${k + 1}）`; } },
+  isd: { cat: '軍事', name: 'スター・デストロイヤーの補充', st: 'command', desc: '最新鋭のスター・デストロイヤーを配備（艦隊戦力）', run: m => { const d = bestDesign('sd'); if (!d) { add('military', 2); return '配備できる艦がない（軍事力 +2）'; } const n = Math.max(1, Math.round(m * 1.5)); d.count += n; add('military', 1); return `${d.name} +${n}隻を配備`; } },
   expand: { cat: '軍事', name: '兵の拡充', st: 'command', desc: '兵を募る（軍事力・陛下の直属部隊）', run: m => { const k = Math.round(m * 2) + 1, t = Math.round(m * 4); add('military', k); if (troopCap('emperor')) S.troops.emperor = Math.min(troopCap('emperor'), troopsOf('emperor') + t); return `兵の拡充（軍事力 +${k}${troopCap('emperor') ? `・直属部隊 +${t}` : ''}）`; } },
   quality: { cat: '軍事', name: '兵の質向上', st: 'command', desc: '訓練で精強に（総攻撃・護衛の質）', run: m => { const k = Math.max(1, Math.round(m * 2)); S.quality = Math.min(60, (S.quality || 0) + k); return `兵の練度 +${k}（${S.quality}）`; } },
   security: { cat: '軍事', name: '要人警護', st: 'command', desc: '陛下・最高司令官・グランドモフらの警備を固める（刺客・謀反に強く）', run: m => `要人警護（警備の力 ${Math.round(m * 10)}）` },
   rebels: { cat: '軍事', name: '反乱軍の掃討', st: 'command', desc: '反乱勢力を削り、基地を探す', run: m => { if (!S.rebels.active || S.rebels.crushed) { add('military', 1); return '掃討すべき反乱軍がいない（演習：軍事力 +1）'; } const k = Math.round(m * 3) + 1; S.rebels.strength = Math.max(0, S.rebels.strength - k); let t = `反乱勢力 -${k}`; if (!S.rebels.baseFound && Math.random() < m / 5) { S.rebels.baseFound = true; t += `・★基地（${planetName(S.rebels.base)}）を発見`; } return t; } },
   garrison: { cat: '軍事', name: '星系の駐留・制圧', st: 'command', desc: '最も不安定な星系に兵を置く（支配）', run: m => { const pl = lowestControl(), k = Math.round(m * 7) + 2; pl.control = Math.min(100, pl.control + k); S.rebels.anger = Math.max(0, S.rebels.anger - 1); return `${pl.name}の支配 +${k}`; } },
   propaganda: { cat: '政治', name: '宣伝・プロパガンダ', st: 'politics', desc: '帝国への支持を集める', run: m => { const k = Math.round(m * 3) + 1; add('support', k); return `支持 +${k}`; } },
-  tax: { cat: '政治', name: '徴税・財政', st: 'politics', desc: '財源を集める', run: m => { const k = Math.round(m * 14) + 4; add('credits', k); return `財源 +${k}`; } },
+  tax: { cat: '財政', name: '徴税', st: 'politics', desc: '星系から税を集める', run: m => { const k = Math.round(m * 14) + 4; add('credits', k); return `クレジット +${k}`; } },
   diplomacy: { cat: '政治', name: '諸勢力との交渉', st: 'politics', desc: '最も関係の悪い勢力との関係改善', run: m => { const f = S.factions.slice().sort((a, b) => a.rel - b.rel)[0], k = Math.round(m * 6) + 2; f.rel = clamp100(f.rel + k); return `${f.name}との関係 +${k}`; } },
+  trade: { cat: '財政', name: 'ハイパースペース航路の通行税', st: 'politics', desc: '交易路を押さえて通行税を取る（星系の支配が高いほど多い）', run: m => { const avg = livePlanets().reduce((t, p) => t + p.control, 0) / Math.max(1, livePlanets().length); const k = Math.round(m * 10 + avg / 6); add('credits', k); return `通行税 +${k}`; } },
+  mining: { cat: '財政', name: '資源採掘（ケッセルのスパイスなど）', st: 'tech', desc: '鉱山惑星を掘り尽くす（大きく稼ぐが反乱の怒り↑）', run: m => { const k = Math.round(m * 18) + 6; add('credits', k); S.rebels.anger += 1; const pl = lowestControl(); pl.control = Math.max(0, pl.control - 2); return `採掘 +${k}・反乱の怒り +1`; } },
+  industry: { cat: '財政', name: '軍需産業との契約（クワット造船所など）', st: 'politics', desc: '艦艇の建造費を下げる（最大30%引き）', run: m => { S.shipDiscount = Math.min(30, (S.shipDiscount || 0) + Math.max(1, Math.round(m * 4))); rel('kuat', 2); return `建造費 ${S.shipDiscount}%引き・クワットとの関係 +2`; } },
+  bank: { cat: '財政', name: '国庫の運用（帝国銀行）', st: 'intrigue', desc: '蓄えたクレジットを運用して利子を得る', run: m => { const k = Math.min(60, Math.round(S.res.credits * 0.06 * m)); add('credits', k); return `運用益 +${k}`; } },
   intel: { cat: '諜報', name: '諜報網の拡充', st: 'intrigue', desc: '諜報を高める', run: m => { const k = Math.round(m * 4) + 1; add('intel', k); return `諜報 +${k}`; } },
   jedi: { cat: '諜報', name: 'ジェダイ狩り', st: 'intrigue', desc: '残党を狩る（捕虜を得ることも）', run: m => { if (!S.flags.order66 || S.jedi.count <= 0) { add('intel', 1); return '狩るべきジェダイはいない（諜報 +1）'; } const k = Math.min(S.jedi.count, Math.round(m * 3) + 1), c = Math.round(k * R(10, 30) / 100); S.jedi.count -= k; S.captives += c; return `ジェダイ残党を摘発：死亡${k - c}・捕虜${c}`; } },
   informants: { cat: '諜報', name: '反乱分子の摘発', st: 'intrigue', desc: '密告網で反乱の芽を摘む（反乱の怒り・恐怖）', run: m => { const k = Math.round(m * 3) + 1; S.rebels.anger = Math.max(0, S.rebels.anger - k); add('fear', 1); return `反乱の怒り -${k}・恐怖 +1`; } },
   superweapon: { cat: '技術', name: '超兵器の開発', st: 'tech', desc: 'デス・スターの建造を早める', run: m => { const k = Math.round(m * 6) + 2; if (S.flags.ds === 1) { S.ds.progress = Math.min(100, S.ds.progress + k); return `デス・スター建造 +${k}%`; } if (S.flags.ds2 === 1) { S.ds2.progress = Math.min(100, S.ds2.progress + k); return `第二デス・スター建造 +${k}%`; } add('military', 1); return '建造中の超兵器がない（軍事力 +1）'; } },
+  design_sd: { cat: '技術', name: 'スター・デストロイヤーの設計', st: 'tech', desc: '新型艦を試作（既存艦を上回れば新型として報告）', run: m => researchShip('sd', m) },
+  design_ssd: { cat: '技術', name: 'スーパー・スター・デストロイヤーの設計', st: 'tech', desc: '超巨大旗艦を設計する（難しい）', run: m => researchShip('ssd', m) },
+  design_fighter: { cat: '技術', name: 'スターファイターの設計', st: 'tech', desc: 'TIEなど新型機を試作', run: m => researchShip('fighter', m) },
+  design_shuttle: { cat: '技術', name: 'シャトルの設計', st: 'tech', desc: '皇帝・要人の専用シャトルを試作', run: m => researchShip('shuttle', m) },
   research: { cat: '技術', name: '兵器研究', st: 'tech', desc: 'TIE・新兵器の研究（軍事力・練度）', run: m => { const k = Math.round(m * 2) + 1; add('military', k); S.quality = Math.min(60, (S.quality || 0) + 1); return `軍事力 +${k}・練度 +1`; } },
   darkside: { cat: 'シス', name: '暗黒面の研究', st: 'force', desc: 'シスの秘儀を探る（暗黒面）', run: m => { const k = Math.round(m * 2) + 1; add('darkside', k); return `暗黒面 +${k}`; } },
   eternal: { cat: 'シス', name: 'シス・エターナルの支援', st: 'force', desc: 'エグゼゴルの器づくりを早める', run: m => { if (!S.exegol.started || S.exegol.progress >= 100) { add('darkside', 1); return '支援すべき計画がない（暗黒面 +1）'; } const k = Math.round(m * 5) + 2; S.exegol.progress = Math.min(100, S.exegol.progress + k); return `不死の器 +${k}%`; } },
@@ -114,10 +122,31 @@ const DEPT_PRESETS = [
   { name: '帝国情報部', purposes: ['intel', 'rebels'] },
   { name: '尋問官部隊', purposes: ['jedi'] },
   { name: '帝国宣伝局（コンプノア）', purposes: ['propaganda'] },
-  { name: '帝国財務院', purposes: ['tax', 'diplomacy'] },
+  { name: '帝国財務院', purposes: ['tax', 'trade'] },
+  { name: '帝国資源開発局', purposes: ['mining', 'industry'] },
+  { name: '帝国艦艇設計局', purposes: ['design_sd', 'design_fighter'] },
+  { name: '特務設計班（旗艦）', purposes: ['design_ssd', 'design_shuttle'] },
   { name: '先端兵器研究部', purposes: ['superweapon', 'research'] },
   { name: '帝国諮問院（シス）', purposes: ['darkside', 'eternal'] },
 ];
+/* ====== 艦艇 ======
+   能力値：火力・装甲・速度。総合＝火力＋装甲×0.8＋速度×0.4。研究で既存の最高を上回ったときだけ新型として報告される */
+const SHIP_CATS = {
+  sd: { name: 'スター・デストロイヤー', unit: '隻', scale: 1, maxOrder: 20 },
+  ssd: { name: 'スーパー・スター・デストロイヤー', unit: '隻', scale: 1, maxOrder: 3 },
+  fighter: { name: 'スターファイター', unit: '個中隊', scale: 0.15, maxOrder: 40 },
+  shuttle: { name: 'シャトル', unit: '機', scale: 0, maxOrder: 6 },
+};
+const SHIP_BASE = {
+  theta: { cat: 'shuttle', name: 'シータ級シャトル', atk: 4, def: 22, spd: 50, cost: 6, months: 2 },
+  venator: { cat: 'sd', name: 'ヴェネター級スター・デストロイヤー', atk: 45, def: 45, spd: 50, cost: 45, months: 6 },
+  arc170: { cat: 'fighter', name: 'ARC-170スターファイター', atk: 22, def: 18, spd: 55, cost: 6, months: 2 },
+  isd1: { cat: 'sd', name: 'インペリアル級スター・デストロイヤー Mk.Ⅰ', atk: 60, def: 60, spd: 40, cost: 60, months: 8 },
+  tie1: { cat: 'fighter', name: 'TIEファイター Mk.Ⅰ', atk: 24, def: 6, spd: 85, cost: 5, months: 2 },
+  lambda1: { cat: 'shuttle', name: 'ラムダ級シャトル Mk.Ⅰ', atk: 6, def: 30, spd: 45, cost: 8, months: 2 },
+  ssd1: { cat: 'ssd', name: 'エグゼクター級スーパー・スター・デストロイヤー Mk.Ⅰ', atk: 260, def: 240, spd: 15, cost: 420, months: 24 },
+};
+
 const OFFICER_A = ['アーデン', 'ブレン', 'カシア', 'ドレイヴ', 'エリン', 'ファロウ', 'ガレス', 'ヘルナ', 'イゾルデ', 'ジャレク', 'ケイラン', 'リオラ', 'マルコン', 'ネレス', 'オーヴェル', 'ペラン', 'クィント', 'ローワン', 'セヴラ', 'トラヴェン'];
 const OFFICER_B = ['ヴォス', 'ケイル', 'ドラン', 'マルヴェス', 'ソーン', 'レイク', 'ヴァレン', 'クロウ', 'ハスク', 'ベルン', 'ストラード', 'イェガー'];
 
@@ -212,7 +241,7 @@ const MISSIONS = {
     run(a, m) {
       const sp = Math.round((1 + a.s.politics / 22) * m), cr = Math.round(a.s.politics / 6 * m);
       add('support', sp); add('credits', cr);
-      return `${dn(a)}は議員や諸侯を操った（支持 +${sp} / 財源 +${cr}）`;
+      return `${dn(a)}は議員や諸侯を操った（支持 +${sp} / クレジット +${cr}）`;
     } },
   separatists: { name: '分離主義の扇動', icon: '⚙', avail: (a) => a.id === 'dooku' && !S.flags.warStarted && !S.flags.empire,
     run(a, m) { const k = Math.round(7 * m); S.separatists = Math.min(100, S.separatists + k); return `${dn(a)}は不満を抱く星系を分離主義に糾合した（分離主義 +${k}）`; } },
@@ -257,7 +286,7 @@ const EVENTS = [
   { id: 'naboo_blockade', once: true, prio: 90, cond: () => S.turn === 1, ...SEC, title: 'ナブー封鎖',
     text: '通商連合が陛下の故郷ナブーを封鎖いたしました。もちろん、陛下が密かに唆されたとおりに。元老院は混乱し、ヴァローラム最高議長は無力をさらしております。',
     choices: [
-      { label: '封鎖を続けさせよ。危機こそ好機だ', desc: '財源 +25 / 疑念 +3 / 通商連合との関係 +10', run: () => { S.flags.nabooCrisis = true; rel('trade', 10); return fx({ credits: 25, exposure: 3 }, '通商連合は封鎖を強化した。'); } },
+      { label: '封鎖を続けさせよ。危機こそ好機だ', desc: 'クレジット +25 / 疑念 +3 / 通商連合との関係 +10', run: () => { S.flags.nabooCrisis = true; rel('trade', 10); return fx({ credits: 25, exposure: 3 }, '通商連合は封鎖を強化した。'); } },
       { label: '今は静観する', desc: '支持 +3', run: () => fx({ support: 3 }, '陛下は慎重に事態を見守った。') },
     ] },
 
@@ -387,7 +416,7 @@ const EVENTS = [
     ]; } },
 
   { id: 'empire_org', once: true, prio: 96, cond: () => S.flags.empire, ...SEC, title: '帝国の組織',
-    text: '帝国は樹立されました。ですが、まだ器にすぎません。<br>艦隊、保安局、宣伝、財務──どのような部署を置き、誰を長官に任じ、何百万の人員を動かすか。<br><b>陛下ご自身が組織を設計なさいませ。</b>最初の3つの部署は勅命・財源なしで創設できます。<br><br>（「組織」タブで、名称・長官と補佐・人員の規模・目的を選びます）',
+    text: '帝国は樹立されました。ですが、まだ器にすぎません。<br>艦隊、保安局、宣伝、財務──どのような部署を置き、誰を長官に任じ、何百万の人員を動かすか。<br><b>陛下ご自身が組織を設計なさいませ。</b>最初の3つの部署は勅命・クレジットなしで創設できます。<br><br>（「組織」タブで、名称・長官と補佐・人員の規模・目的を選びます）',
     choices: [{ label: '「余の帝国を、余の手で形づくる」', desc: '組織タブを開く', run: () => { UI.goTab('org'); return '組織の設計に取りかかる。'; } }, { label: '「後でよい」', run: () => '組織の設計は後回しにした（いつでも「組織」タブから）。' }] },
 
   { id: 'exegol_ready', once: true, prio: 88, cond: () => S.exegol && S.exegol.progress >= 100, portrait: 'sith', speaker: 'シス・エターナル', title: '不死の器',
@@ -412,7 +441,7 @@ const EVENTS = [
   { id: 'ds_plans', once: true, prio: 60, cond: () => S.flags.ds === 1 && S.ds.progress >= 50, portrait: 'krennic', speaker: '兵器開発局', title: '設計上の小さな懸念',
     text: '陛下、デス・スターの設計に関して一点ご報告が。排熱口の一つが反応炉に直結しております。ただ、幅わずか2メートル──戦闘機で狙えるような代物ではございません。',
     choices: [
-      { label: '「塞げ。余は小さな穴も許さぬ」', desc: '財源 -80 / 建造 -10%', run: () => { S.flags.exhaustFixed = true; S.ds.progress -= 10; return fx({ credits: -80 }, '排熱口には防護シールドが追加された。'); } },
+      { label: '「塞げ。余は小さな穴も許さぬ」', desc: 'クレジット -80 / 建造 -10%', run: () => { S.flags.exhaustFixed = true; S.ds.progress -= 10; return fx({ credits: -80 }, '排熱口には防護シールドが追加された。'); } },
       { label: '「捨て置け。完成を急げ」', run: () => '工事は予定どおり進む。' },
     ] },
 
@@ -478,7 +507,7 @@ const EVENTS = [
     text: 'ジェダイ評議会が、議長の権限拡大に懸念を表明しています。陛下の周囲を探っている者がいるようです。',
     choices: [
       { label: '民主主義の守護者を演じる', desc: '支持 +3 / 疑念 -6', run: () => fx({ support: 3, exposure: -6 }) },
-      { label: '忠実な議員を使い圧力をかける', desc: '財源 -20 / 疑念 -12', cond: () => S.res.credits >= 20, run: () => fx({ credits: -20, exposure: -12 }) },
+      { label: '忠実な議員を使い圧力をかける', desc: 'クレジット -20 / 疑念 -12', cond: () => S.res.credits >= 20, run: () => fx({ credits: -20, exposure: -12 }) },
     ] },
   { id: 'r_assassin', cond: () => S.turn > 2, ...SEC, title: '暗殺者の影',
     text: () => S.guarded && act(S.guarded) ? `暗殺者が宮殿に侵入しましたが、${dn(act(S.guarded))}がこれを斬り伏せました。` : guardPower('emperor') >= 150 ? `暗殺者が宮殿に侵入しましたが、${guardTitle()}がこれを討ち取りました。陛下の寝所に近づくことすらできなかったようです。` : '何者かが放った暗殺者が、陛下の寝所に迫っております!',
@@ -491,7 +520,7 @@ const EVENTS = [
   { id: 'r_tribute', cond: () => S.flags.chancellor, portrait: 'officer', speaker: '星系総督', title: '献上品',
     text: '辺境の星系総督が、莫大な献上品を携えて謁見を願い出ております。',
     choices: [
-      { label: '受け取る', desc: '財源 +45 / 支持 -2', run: () => fx({ credits: 45, support: -2 }) },
+      { label: '受け取る', desc: 'クレジット +45 / 支持 -2', run: () => fx({ credits: 45, support: -2 }) },
       { label: '「その金で民を潤せ」と返す', desc: '支持 +4', run: () => fx({ support: 4 }) },
     ] },
   { id: 'r_vision', cond: () => true, portrait: 'emperor', speaker: '皇帝（内なる声）', title: 'ダークサイドの幻視',
@@ -513,11 +542,11 @@ const EVENTS = [
       { label: '放置する', desc: '反乱勢力 +5', run: () => { if (S.rebels.active) S.rebels.strength += 5; return '暴動は反乱軍の募兵につながった。'; } },
     ]; } },
   { id: 'r_budget', cond: () => S.res.credits < 50, ...SEC, title: '国庫の窮乏',
-    text: '国庫が心許ない状況です。新たな税を課しましょうか。<br>（予算の財源25すら払えない年が3年続くと、軍が反乱を起こします）',
+    text: '国庫が心許ない状況です。新たな税を課しましょうか。<br>（予算のクレジット25すら払えない年が3年続くと、軍が反乱を起こします）',
     choices: [
-      { label: '臨時税を課す', desc: '財源 +60 / 支持 -6', run: () => fx({ credits: 60, support: -6 }) },
-      { label: '銀行グループから借り入れる', desc: '財源 +50 / 銀行グループとの関係 -10', run: () => { rel('bank', -10); return fx({ credits: 50 }); } },
-      { label: '倹約を命じる', desc: '財源 +20', run: () => fx({ credits: 20 }) },
+      { label: '臨時税を課す', desc: 'クレジット +60 / 支持 -6', run: () => fx({ credits: 60, support: -6 }) },
+      { label: '銀行グループから借り入れる', desc: 'クレジット +50 / 銀行グループとの関係 -10', run: () => { rel('bank', -10); return fx({ credits: 50 }); } },
+      { label: '倹約を命じる', desc: 'クレジット +20', run: () => fx({ credits: 20 }) },
     ] },
   { id: 'r_academy', cond: () => S.flags.empire, portrait: 'officer', speaker: '帝国アカデミー', title: 'アカデミー卒業式',
     text: '帝国アカデミーの卒業式に、陛下のお言葉を賜りたいとのことです。',
@@ -544,13 +573,13 @@ const EVENTS = [
   { id: 'r_immortal', cond: () => S.age >= 68, portrait: 'emperor', speaker: '皇帝（内なる声）', title: '不死の探求',
     text: '我が師プレイガスは死を欺く術を探求していた。その研究を、余が引き継ぐべきか……。',
     choices: [
-      { label: 'シスの秘術を研究させる', desc: '財源 -60 / 健康 +12', cond: () => S.res.credits >= 60, run: () => { S.res.health = Math.min(maxHealth(), S.res.health + 12); return fx({ credits: -60 }, '秘術はわずかながら老いを押し留めた（健康 +12）。'); } },
+      { label: 'シスの秘術を研究させる', desc: 'クレジット -60 / 健康 +12', cond: () => S.res.credits >= 60, run: () => { S.res.health = Math.min(maxHealth(), S.res.health + 12); return fx({ credits: -60 }, '秘術はわずかながら老いを押し留めた（健康 +12）。'); } },
       { label: '今はよい', run: () => null },
     ] },
   { id: 'r_faction', cond: () => S.flags.chancellor, ...SEC, title: '諸勢力の陳情',
     text: () => { const f = S.factions[R(0, S.factions.length - 1)]; S.tmpFaction = f.id; return `${f.name}の代表が、特権の拡大を求めて陳情に来ております。`; },
     choices: () => { const f = S.factions.find(x => x.id === S.tmpFaction) || S.factions[0]; return [
-      { label: '要求を呑む', desc: `財源 -25 / ${f.name}との関係 +15`, run: () => { rel(f.id, 15); return fx({ credits: -25 }); } },
+      { label: '要求を呑む', desc: `クレジット -25 / ${f.name}との関係 +15`, run: () => { rel(f.id, 15); return fx({ credits: -25 }); } },
       { label: '突っぱねる', desc: `${f.name}との関係 -10 / 恐怖 +2`, run: () => { rel(f.id, -10); return fx({ fear: 2 }); } },
     ]; } },
   { id: 'r_official', cond: () => S.people.some(p => p.role === 'official' && p.post), ...SEC, title: '臣下の献策',
