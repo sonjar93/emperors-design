@@ -292,7 +292,10 @@ const UI = (() => {
       宰相・軍最高司令官は<b>後継者</b>（フォースなき「人の帝国」）にも指名できます。<br>
       全員が<b>階級</b>を持ち、働きで功績を積むと自動で昇進します（${RANKS.empire[RANKS.TOP]}だけは陛下の任命のみ）。▲▼で陛下自ら昇進・降格させられます。帝国樹立後はシスも役職に就けます。</div>
       <div class="posts">${rows}</div>
-      <h3 class="serif">登用を待つ人材</h3><div class="apps">${pool.length ? pool.map(p => personCard(p)).join('') : '<p class="dim">今はいない。時代が進めば新たな人材が頭角を現す。</p>'}</div>`;
+      <h3 class="serif">登用を待つ人材・無役の臣下</h3>
+      <div class="hint">「登用する」で臣下に迎えると、役職・部署・右腕に起用できます（役職の「任命する」から直接任命することもできます）。人が足りなければ「人材を探す」で新たな者を見いだせます。</div>
+      <div class="app-btns"><button class="btn" data-recruit>人材を探す（クレジット15）</button></div>
+      <div class="apps">${pool.length ? pool.map(p => personCard(p, p.status === 'candidate' ? `<div class="app-btns"><button class="btn sm grandb" data-hire="${p.id}">登用する</button></div>` : '')).join('') : '<p class="dim">今はいない。時代が進めば新たな人材が頭角を現す。</p>'}</div>`;
   }
   function viewGuard() {
     guardCleanup();
@@ -475,6 +478,10 @@ const UI = (() => {
     on('.act[data-id]', b => doAction(b.dataset.id));
     on('[data-go]', b => { tab = b.dataset.go; render(); });
     if (tab === 'org') bindOrg(view, on);
+    if (tab === 'staff') {
+      on('[data-hire]', b => { const p = P(b.dataset.hire); hirePerson(p); Sound.stomp(); toast(`${p.name}を臣下に迎えた`); save(); render(); });
+      on('[data-recruit]', () => { const p = recruitOfficer(); if (typeof p === 'string') return toast(p); toast(`${p.name}（${STAT_NAMES[Object.entries(p.s).sort((a, b) => b[1] - a[1])[0][0]]}に長ける）を見いだした`); save(); render(); });
+    }
     if (tab === 'fleet') bindFleet(view, on);
     on('.pl', g => { selPlanet = g.dataset.id; Sound.click(); renderView(); });
     const vb = $('btn-visit'); if (vb) vb.onclick = () => visit(vb.dataset.id);
@@ -664,7 +671,7 @@ const UI = (() => {
     $('modal').innerHTML = `<div class="modal-box"><div class="m-main"><h2 class="serif">遊び方</h2><div class="m-body howto">
       <p>あなたはシスの暗黒卿<b>ダース・シディアス</b>。時が刻一刻と流れるリアルタイム・ストラテジーです（1か月＝約10秒。⏸でいつでも止められ、×½〜×4で速さを変えられます。スペースキーでも停止）。出来事はその場で報告され、判断を仰ぐときは時が止まります。史実をなぞる必要はありません──<b>あなたがパルパティーンとなって、この銀河を生きてください。</b></p>
       <p><b>■ 三幕の大計</b>　①最高議長になる（不信任／選挙／醜聞／暗殺）②銀河帝国を築く（オーダー66と演説／元老院の合法改編／軍事クーデター）③帝国を保つ（人事・国家方針・外交・軍事）。最後に後継者を定め、<b>老衰で天寿を全う</b>すれば勝利です。</p>
-      <p><b>■ 勅命</b>　時とともに溜まります（年に3回ぶん、非常時大権・帝国樹立で4回ぶん）。金色の「大計画」は物語を進める重要な決断です。</p>
+      <p><b>■ 勅命</b>　時とともに溜まります（最大4つ、最高議長で5つ、非常時大権・帝国で6つまで蓄えられる）。金色の「大計画」は物語を進める重要な決断です。</p>
       <p><b>■ 二人の掟</b>　弟子は常にただ一人。ほかに暗黒面へ引き入れた者は「手駒（弟子の予備）」となり、弟子が斃れたときにだけ昇格できます。シスは自分で考えて動き、勅命を与えれば最優先で従います。</p>
       <p><b>■ 人事</b>　副議長（宰相）・密偵頭（保安局長）・軍司令官・兵器開発局長・グランド・モフ。人物ごとに<b>武勇・統率・政略・謀略・技術</b>の能力があり、適材適所が効きます。野心家に軍を任せるとクーデターの危険も。</p>
       <p><b>■ 外交</b>　通商連合・銀行グループ・ハット・クワット・ウーキー・モン・カラマリ。友好・同盟なら毎年恩恵、敵対すれば害。</p>

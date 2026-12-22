@@ -16,7 +16,7 @@ function newState() {
     rank: d.rank || 1, merit: 0,
   }));
   return {
-    year: -32, month: 1, mabs: 0, apProg: 0, age: 52, turn: 1, apMax: 3, ap: 3,
+    year: -32, month: 1, mabs: 0, apProg: 0, age: 52, turn: 1, apMax: 4, ap: 4,
     res: { credits: 80, support: 30, fear: 5, military: 5, intel: 20, darkside: 60, health: 100, exposure: 10 },
     flags: {}, anakin: { corruption: 0 }, separatists: 5,
     jedi: { count: 10000, masters: [
@@ -451,7 +451,8 @@ const MONTH_NAMES = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8�
 /* シスと部署は、それぞれ決まった月に1年分の働きをする */
 function sithMonth(a) { let h = 0; for (const c of a.id) h += c.charCodeAt(0); return h % 12 + 1; }
 function deptMonth(d) { return (parseInt(d.id.slice(1), 10) * 5) % 12 + 1; }
-function monthsToAp() { return S.ap >= S.apMax ? 0 : Math.ceil((1 - (S.apProg || 0)) / (S.apMax / 12)); }
+function apRate() { return (S.apMax + 2) / 12; }   // 年に（最大数＋2）回ぶん溜まる
+function monthsToAp() { return S.ap >= S.apMax ? 0 : Math.ceil((1 - (S.apProg || 0)) / apRate()); }
 
 /* ====== 時の流れ：ひと月ごとの処理 ======
    年に一度の仕事は月ごとに分散させる：1月＝会計年度・加齢、4月＝戦況と反乱、7月＝尋問と右腕、9月＝新皇帝、12月＝年の締め */
@@ -463,7 +464,7 @@ async function monthTick() {
   const newYear = S.month > 12; if (newYear) S.month = 1;
   const M = S.month;
   // 勅命は時とともに溜まる
-  if (S.ap < S.apMax) { S.apProg = (S.apProg || 0) + S.apMax / 12; if (S.apProg >= 1) { S.apProg -= 1; S.ap++; rep.push(`勅命が1つ溜まった（${S.ap}/${S.apMax}）`); } } else S.apProg = 0;
+  if (S.ap < S.apMax) { S.apProg = (S.apProg || 0) + apRate(); if (S.apProg >= 1) { S.apProg -= 1; S.ap++; rep.push(`勅命が1つ溜まった（${S.ap}/${S.apMax}）`); } } else S.apProg = 0;
   guardCleanup();
   if (newYear) {
     S.year++; S.age++; S.turn++;
@@ -555,6 +556,7 @@ async function monthTick() {
       if (S.flags.empire && hostile >= 4 && S.res.support < 20) { S.over = true; S.cause = 'civilwar'; }
     }
     shipSeed();
+    if (S.flags.order66) for (const p of S.people) if (PEOPLE[p.id] && PEOPLE[p.id].jedi && (p.status === 'candidate' || p.status === 'hidden')) { if (p.status === 'candidate') rep.push(`✝ ジェダイ${p.name}はオーダー66で討たれた`); p.status = 'dead'; }
     if (S.promos && S.promos.length) { rep.push(...S.promos); S.promos = []; }
   }
   rep.filter(Boolean).forEach(r => log(r, 'rep'));
@@ -572,6 +574,8 @@ async function endTurn() { for (let i = 0; i < 12 && !S.over && !S.ended; i++) a
 async function monthEvents() {
   const evs = [];
   while (S.queue.length && !evs.length) { const q = S.queue.shift(); if (q.type === 'betrayal') { const a = act(q.id); if (a) evs.push(betrayalEvent(a)); } }
+  { const se = EVENTS.find(e => e.id === 'snap_election'); if (!evs.length && safeCond(se)) evs.push(se); }
+  if (!evs.length && !S.flags.order66 && S.res.exposure >= 60 && S.res.exposure < 100 && (S.jediStrikeAt || -99) <= S.mabs - 10 && Math.random() < (S.res.exposure - 45) / 300) { S.jediStrikeAt = S.mabs; evs.push(jediStrikeEvent()); }
   if (!evs.length) { const sc = EVENTS.filter(e => e.once && !S.seen[e.id] && safeCond(e)).sort((a, b) => (b.prio || 0) - (a.prio || 0))[0]; if (sc) evs.push(sc); }
   if (!evs.length && Math.random() < 0.07) {
     const pool = EVENTS.filter(e => !e.once && safeCond(e) && (S.cooldown[e.id] ?? -99) <= S.turn - 4);
@@ -875,13 +879,14 @@ function saveDept(cfg) {
   return null;
 }
 function dissolveDept(id) { const d = S.depts.find(x => x.id === id); if (!d) return; S.depts = S.depts.filter(x => x !== d); log(`【組織】${d.name}を解体`); }
+function hirePerson(p) { if (!p || p.status !== 'candidate' || p.kind !== 'official') return; p.status = 'active'; p.role = 'official'; p.loyalty = clamp100(p.loyalty + 3); log(`【登用】${p.name}を臣下に迎えた`); }
 function recruitOfficer() {
   if (S.res.credits < 15) return 'クレジットが足りない（15必要）';
   add('credits', -15);
   const st = { force: R(5, 25), command: R(30, 60), politics: R(30, 60), intrigue: R(25, 55), tech: R(25, 55) };
   const best = ['command', 'politics', 'intrigue', 'tech'][R(0, 3)]; st[best] = R(62, 82);
   const p = { id: 'off' + S.turn + '_' + R(100, 999), name: OFFICER_A[R(0, OFFICER_A.length - 1)] + '・' + OFFICER_B[R(0, OFFICER_B.length - 1)], kind: 'official',
-    portrait: Math.random() < .5 ? 'officer' : 'officer2', bio: `帝国アカデミー出身の将校。${STAT_NAMES[best]}に長ける。`, s: st, loyalty: R(55, 80), ambition: R(20, 60), susc: 0,
+    portrait: Math.random() < .5 ? 'officer' : 'officer2', bio: `${S.flags.empire ? '帝国アカデミー出身の将校' : S.flags.clonesOrdered ? '共和国軍の士官' : '元老院の若手官僚'}。${STAT_NAMES[best]}に長ける。`, s: st, loyalty: R(55, 80), ambition: R(20, 60), susc: 0,
     status: 'candidate', role: null, post: null, directive: 'auto', lastAction: '─', back: 0, plotting: false, rank: Math.random() < .3 ? 2 : 3, merit: 0 };
   p.merit = RANKS.merit[p.rank];
   S.people.push(p); return p;
@@ -1002,11 +1007,11 @@ async function speechBonus(kind, title) {
   return k ? `<br>演説の出来：${Math.round(sc * 100)}点（支持 ${k > 0 ? '+' : ''}${k}）` : '';
 }
 const clampP = v => Math.max(0.05, Math.min(0.95, v));
-function becomeChancellor(route) { S.flags.chancellor = true; S.flags.chancellorRoute = route; }
+function becomeChancellor(route) { S.flags.chancellor = true; S.flags.chancellorRoute = route; S.apMax = Math.max(S.apMax, 5); S.ap = Math.min(S.apMax, S.ap + 1); }
 const chanSenate = (lines, sub) => Cine.senate({ lines, finale: '最高議長 就任', finaleSub: sub });
 function foundEmpire(route) {
   S.org.free = 3;
-  S.flags.empire = true; S.flags.empireRoute = route; S.flags.empireYear = S.year; S.apMax = Math.max(S.apMax, 4); S.ap = Math.max(S.ap, 1);
+  S.flags.empire = true; S.flags.empireRoute = route; S.flags.empireYear = S.year; S.apMax = Math.max(S.apMax, 6); S.ap = Math.max(S.ap, 1);
   if (S.flags.warStarted) S.flags.warEnded = true;
   S.separatists = 0;
   const d = act('dooku'); if (d && route !== 'legal') { /* 分離主義の指導者は役目を終える */ }
@@ -1039,16 +1044,16 @@ const ACTIONS = [
       }
       return fx({ exposure: 25, support: -10, intel: -20 }, `証拠の捏造が露見しかけた！ 工作は失敗に終わった（成功率 ${Math.round(p * 100)}%）。`);
     } },
-  { id: 'assassinate', grand: true, route: 'chancellor', name: '議長の暗殺', icon: '🗡', desc: '弟子に現議長を暗殺させ、混乱の中で議長に就く。最も早いが、最も危うい。',
-    show: () => !S.flags.chancellor, req: () => !apprentice() ? '弟子が必要' : S.res.support < 35 ? `支持35以上が必要（現在${S.res.support}）` : null,
+  { id: 'assassinate', grand: true, route: 'chancellor', name: '議長の暗殺', icon: '🗡', desc: '弟子に現議長を暗殺させ、混乱の中の臨時議長選挙に臨む。最も早いが、最も危うい。',
+    show: () => !S.flags.chancellor && !S.flags.snapElection, req: () => !apprentice() ? '弟子が必要' : S.res.support < 35 ? `支持35以上が必要（現在${S.res.support}）` : null,
     run: async () => {
       const a = apprentice();
       const ds = await MG.duel({ foe: '議長警護のジェダイ', portrait: 'jedi', me: a.portrait, title: `暗殺 ─ ${dn(a)}を導け` });
       const p = clampP(0.3 + a.s.force / 300 + a.s.intrigue / 300 + (ds - 0.5) * 0.4);
       if (Math.random() < p) {
         await Cine.card([{ text: '深夜の議長公邸に、黒い影が忍び込んだ──' }, { text: '翌朝、ヴァローラム議長の訃報が銀河を駆け巡った。' }], { glow: '#600' });
-        await chanSenate([{ who: '元老院副議長', text: '「この悲劇を乗り越えるため、強き指導者が必要です」' }, { who: '', text: '「パルパティーン議員が、新たな最高議長に選出されました」' }], '血塗られた玉座');
-        becomeChancellor('assassinate'); return fx({ support: 6, exposure: 28, fear: 5 }, `${dn(a)}は任務を果たした（成功率 ${Math.round(p * 100)}%）。だがジェダイは暗殺の背後を探り始めた。`);
+        S.flags.snapElection = S.mabs + 2;
+        return fx({ support: 10, exposure: 25, fear: 5 }, `${dn(a)}は任務を果たした（成功率 ${Math.round(p * 100)}%）。<br>議長の座は空いた──だが座るには、<b>2か月後の臨時議長選挙</b>に勝たねばならない。同情は陛下に集まっている（支持 +10）。ジェダイは暗殺の背後を探り始めた。`);
       }
       a.status = 'wounded'; a.back = S.year + 2;
       return fx({ exposure: 40, support: -8 }, `暗殺は失敗した！ ${dn(a)}は警護のジェダイと交戦し、深手を負って逃げ帰った（成功率 ${Math.round(p * 100)}%）。`);
@@ -1071,7 +1076,7 @@ const ACTIONS = [
     show: () => S.flags.warStarted && !S.flags.emergency && !S.flags.empire, req: () => S.year < S.flags.warYear + 1 ? '開戦の翌年から' : S.res.support >= 60 ? null : `支持60以上が必要（現在${S.res.support}）`,
     run: async () => {
       await Cine.senate({ lines: [{ who: '元老院副議長', text: '「最高議長に非常時大権を付与する動議が可決されました」' }, { who: 'パルパティーン', text: '「危機が去れば、この権限はお返ししよう」' }], finale: '非常時大権', finaleSub: '──二度と返されることはない' });
-      S.flags.emergency = true; S.apMax = 4; S.ap += 1; return '陛下は非常時大権を手にした。毎年の勅命が4回になった。';
+      S.flags.emergency = true; S.apMax = 6; S.ap += 1; return '陛下は非常時大権を手にした。勅命が溜まりやすくなり、最大6つまで蓄えられる。';
     } },
   /* --- 帝国への道（いずれか一つ） --- */
   { id: 'order66', grand: true, name: () => S.flags.empire ? 'ジェダイ粛清令（オーダー66）' : 'オーダー66', icon: '☠', desc: 'クローン兵に埋め込まれた命令を発動し、ジェダイを一斉に抹殺する。',
@@ -1111,7 +1116,7 @@ const ACTIONS = [
     } },
   { id: 'coup', grand: true, route: 'empire', name: '軍事クーデター', icon: '🎖', desc: '忠実な軍司令官と大軍をもって元老院を制圧し、力で帝位に就く。民と諸勢力の反発は避けられない。',
     show: () => S.flags.chancellor && !S.flags.empire && S.flags.clonesOrdered,
-    req: () => { const m = holder('military'); return S.res.military < 110 ? `軍事力110以上が必要（現在${S.res.military}）` : !m ? '共和国軍司令官の任命が必要' : m.s.command < 70 || m.loyalty < 60 ? `統率70・忠誠60以上の軍司令官が必要（${m.name}：統率${m.s.command}／忠誠${m.loyalty}）` : null; },
+    req: () => { const m = holder('military'); return !S.flags.emergency ? '非常時大権が必要（戦時の大権を握ってこそ軍を動かせる）' : S.year < S.flags.warYear + 3 ? `戦争が長引くまで待て（${yearStr(S.flags.warYear + 3)}以降）` : S.res.military < 110 ? `軍事力110以上が必要（現在${S.res.military}）` : !m ? '共和国軍司令官の任命が必要' : m.s.command < 70 || m.loyalty < 60 ? `統率70・忠誠60以上の軍司令官が必要（${m.name}：統率${m.s.command}／忠誠${m.loyalty}）` : null; },
     run: async () => {
       await Cine.card([{ text: '夜明けとともに、クローン兵の軍靴が元老院を埋め尽くした。' }, { text: '「元老院は解散する。以後、銀河は皇帝が統べる」' }, { text: '銀河帝国、樹立。', cls: 'big red' }], { glow: '#c4161c', sound: Sound.doom });
       foundEmpire('coup');
@@ -1318,7 +1323,7 @@ async function seduce(id) {
   const chance = clampP(p.susc * 0.6 + S.res.darkside / 250 + (ws - 0.5) * 0.4);
   let res;
   if (Math.random() < chance) res = `${p.name}は暗黒面の囁きに屈した（成功率 ${Math.round(chance * 100)}%）。<br>` + recruitSith(id, apprenticeAny() ? 'agent' : 'apprentice');
-  else { p.susc = Math.max(0.1, p.susc - 0.15); res = `${p.name}は誘いを拒んだ（成功率 ${Math.round(chance * 100)}%）。次はさらに難しくなるだろう。`; }
+  else { p.susc = Math.max(0.1, p.susc - 0.15); res = `${p.name}は誘いを拒んだ（成功率 ${Math.round(chance * 100)}%）。次はさらに難しくなるだろう。`; if (PEOPLE[p.id] && PEOPLE[p.id].jedi) { add('exposure', 10); res += '<br>⚠ ジェダイは評議会に報告した（疑念 +10）'; } }
   log(`【暗黒面への誘い】${res}`, 'ev');
   busy = false;
   await UI.modal({ portrait: p.portrait, speaker: p.name, title: '暗黒面への誘い', body: res, choices: [{ label: '下がってよい' }] });

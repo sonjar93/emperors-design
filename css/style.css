@@ -472,3 +472,6 @@ table.cmp { border-collapse: collapse; margin: 8px 0; font-size: 13px; } table.c
 @media (max-width:760px) { #feed { top: auto; bottom: 120px; right: 4vw; } .tbtn { min-width: 0; padding: 8px 12px; font-size: 13px; } #timectl .long { display: none; } }
 .tag.newest { background: #3a2a08; color: var(--gold); border: 1px solid #8a6a2a; }
 .ship-o .ordb { width: auto; flex: none; padding: 6px 16px; background: linear-gradient(#5a3a0a, #2a1a04); border-color: #8a6a2a; color: #f0d890; }
+
+/* ダブルタップでのズームを防ぐ */
+html, body, button, select, input, .btn { touch-action: manipulation; }

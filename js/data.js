@@ -41,6 +41,35 @@ const PEOPLE = {
   luke: { rank: 2, name: 'ルーク・スカイウォーカー', darth: 'ダース・スカイウォーカー', kind: 'force', portrait: 'luke', s: { force: 88, command: 62, politics: 50, intrigue: 40, tech: 65 }, loyalty: 55, ambition: 40, eventOnly: true,
     bio: 'ベイダーの息子。暗黒面に堕ちた若き力は未知数。' },
 
+  /* ── 正史にないオリジナルの人物（暗黒面の素質） ── */
+  kaelen: { rank: 1, name: 'カエレン・ヴォス', darth: 'ダース・ヴェスパー', kind: 'force', portrait: 'sith', s: { force: 66, command: 40, politics: 35, intrigue: 72, tech: 30 }, loyalty: 60, ambition: 55, susc: 0.7,
+    appear: () => S.flags.chancellor, bio: 'コルサントの下層街で育った孤児。他人の心の弱みを嗅ぎ取る。' },
+  sereth: { rank: 1, name: 'セレス・ナール', darth: 'ダース・セレナ', kind: 'force', portrait: 'ventress', s: { force: 72, command: 55, politics: 25, intrigue: 50, tech: 20 }, loyalty: 58, ambition: 48, susc: 0.6,
+    appear: () => S.flags.warStarted, bio: '戦災で故郷を失った傭兵。怒りがフォースを呼び覚ました。' },
+  drovan: { rank: 1, name: 'ドロヴァン・クレイ', darth: 'ダース・クレイヴ', kind: 'force', portrait: 'savage', s: { force: 78, command: 35, politics: 10, intrigue: 25, tech: 15 }, loyalty: 52, ambition: 60, susc: 0.75,
+    appear: () => S.flags.empire, bio: '辺境の闘技場の王者。粗暴だが膂力はモールに迫る。' },
+  ilsa: { rank: 1, name: 'イルサ・モーンライト', darth: 'ダース・ノクタ', kind: 'force', portrait: 'mara', s: { force: 64, command: 30, politics: 60, intrigue: 70, tech: 45 }, loyalty: 66, ambition: 40, susc: 0.65,
+    appear: () => S.flags.empire && S.year >= S.flags.empireYear + 4, bio: '没落貴族の令嬢。宮廷の陰謀に通じた静かな刃。' },
+  /* ── 懐柔できるかもしれないジェダイ（失敗すると評議会に報告され疑念が増す） ── */
+  tarsa: { rank: 1, name: 'タルサ・ヴェン', darth: 'ダース・ヴェネフィカ', kind: 'force', jedi: true, portrait: 'jedi', s: { force: 70, command: 50, politics: 30, intrigue: 40, tech: 35 }, loyalty: 55, ambition: 45, susc: 0.5,
+    appear: () => S.flags.chancellor && !S.flags.order66, bio: 'ジェダイ騎士。評議会の頑迷さに失望している。' },
+  orrin: { rank: 2, name: 'オリン・ダスク', darth: 'ダース・ダスク', kind: 'force', jedi: true, portrait: 'jedi', s: { force: 82, command: 70, politics: 45, intrigue: 35, tech: 40 }, loyalty: 50, ambition: 40, susc: 0.32,
+    appear: () => S.flags.warStarted && !S.flags.order66, bio: 'ジェダイ・マスター。戦争で多くの弟子を失い、心が揺れている。' },
+  kira: { rank: 1, name: 'キーラ・ソル', darth: 'ダース・ソラリス', kind: 'force', jedi: true, portrait: 'jedi', s: { force: 62, command: 35, politics: 20, intrigue: 30, tech: 50 }, loyalty: 60, ambition: 55, susc: 0.62,
+    appear: () => S.flags.warStarted && !S.flags.order66, bio: 'パダワン。師を戦場で失い、力を渇望している。' },
+  /* ── オリジナルの文官・軍人 ── */
+  vellum: { rank: 2, name: 'ヴェラム・コード', kind: 'official', portrait: 'officer2', s: { force: 0, command: 20, politics: 68, intrigue: 50, tech: 30 }, loyalty: 70, ambition: 35,
+    appear: () => true, bio: '元老院事務局の古参官僚。手続きの抜け道を知り尽くす。' },
+  corvin: { rank: 2, name: 'コーヴィン・ラスク', kind: 'official', portrait: 'officer2', s: { force: 0, command: 25, politics: 72, intrigue: 45, tech: 40 }, loyalty: 64, ambition: 50,
+    appear: () => S.flags.chancellor, bio: '銀行グループ出身の財務官僚。クレジットの流れを読む。' },
+  tessa: { rank: 2, name: 'テッサ・ヴォルン', kind: 'official', portrait: 'officer', s: { force: 0, command: 35, politics: 40, intrigue: 76, tech: 45 }, loyalty: 72, ambition: 40,
+    appear: () => S.flags.chancellor, bio: '共和国情報部の分析官。沈黙の中から真実を拾う。' },
+  marek: { rank: 3, name: 'マレク・ドラヴィス', kind: 'official', portrait: 'officer', s: { force: 0, command: 74, politics: 30, intrigue: 35, tech: 45 }, loyalty: 75, ambition: 45,
+    appear: () => S.flags.clonesOrdered, bio: '星系防衛軍出身の艦長。堅実な艦隊運用で知られる。' },
+  brann: { rank: 2, name: 'ブラン・ハイデル', kind: 'official', portrait: 'officer2', s: { force: 0, command: 30, politics: 25, intrigue: 30, tech: 80 }, loyalty: 66, ambition: 38,
+    appear: () => S.flags.warStarted, bio: 'クワット造船所の主任技師。艦の設計に生涯を捧げる。' },
+  nyra: { rank: 3, name: 'ナイラ・ケステル', kind: 'official', portrait: 'officer', s: { force: 0, command: 58, politics: 70, intrigue: 55, tech: 30 }, loyalty: 60, ambition: 62,
+    appear: () => S.flags.empire, bio: '辺境星系の総督。統治の手腕と野心を併せ持つ。' },
   amedda: { rank: 4, name: 'マス・アメダ', kind: 'official', portrait: 'amedda', s: { force: 0, command: 20, politics: 78, intrigue: 55, tech: 20 }, loyalty: 82, ambition: 30,
     appear: () => true, bio: '元老院の重鎮。陛下の忠実な代弁者。' },
   pestage: { rank: 4, name: 'サテ・ペステージ', kind: 'official', portrait: 'officer2', s: { force: 0, command: 25, politics: 82, intrigue: 74, tech: 20 }, loyalty: 58, ambition: 72,
@@ -146,6 +175,37 @@ const SHIP_BASE = {
   lambda1: { cat: 'shuttle', name: 'ラムダ級シャトル Mk.Ⅰ', atk: 6, def: 30, spd: 45, cost: 8, months: 2 },
   ssd1: { cat: 'ssd', name: 'エグゼクター級スーパー・スター・デストロイヤー Mk.Ⅰ', atk: 260, def: 240, spd: 15, cost: 420, months: 24 },
 };
+
+/* 疑念が高まると、ジェダイ・マスターが陛下を討ちに来る */
+function jediStrikeEvent() {
+  const m = S.jedi.masters.find(x => x.alive && x.id === 'yoda') || S.jedi.masters.find(x => x.alive);
+  const name = m ? m.name : 'メイス・ウィンドゥ', pow = m ? Math.max(m.power || 80, 75) : 80;
+  return { id: 'jedi_strike', portrait: m && m.id === 'yoda' ? 'yoda' : 'jedi', speaker: name, title: 'ジェダイの刺客',
+    text: `夜半、執務室の扉が音もなく開いた。<br>「パルパティーン。そなたの周りに暗黒面の影が濃すぎる。……確かめに来た」<br><br>ジェダイ・マスター<b>${name}</b>が、ライトセーバーの柄に手をかけている。（疑念 ${S.res.exposure}）`,
+    choices: () => {
+      const c = [
+        { label: 'フォースの稲妻で討ち果たす', desc: '稲妻ミニゲーム＋暗黒面＋近衛兵の力', run: async () => {
+          const ls = await MG.lightning({ foe: name, portrait: m && m.id === 'yoda' ? 'yoda' : 'jedi', title: 'ジェダイの刺客を迎え撃つ' });
+          const E = S.res.darkside + S.res.health / 4 + guardPower('emperor') / 12 + (ls - 0.5) * 60 + R(0, 40), A = pow + R(0, 40);
+          if (E >= A + 15 && m) { m.alive = false; add('fear', 4); add('exposure', 10); guardLoss('emperor', 1); return `${name}は稲妻に倒れた。亡骸は闇に消えたが、評議会は姿を消したマスターを捜し始めた（疑念 +10）。`; }
+          if (E >= A) { add('exposure', 6); guardLoss('emperor', 1); return `${name}は深手を負って退いた。証拠は残らなかったが、疑いは深まった（疑念 +6）。`; }
+          hurt(35); add('exposure', 12); guardLoss('emperor', 2); return `激闘の末、${name}は去った。陛下は深手を負った（健康 -35・疑念 +12）。`;
+        } },
+        { label: '善良な議員を演じ、言いくるめる', desc: `政略と諜報で疑いを逸らす（成功すれば疑念 -15）`, run: () => {
+          const p = clampP(0.25 + S.res.intel / 250 + (holder('vice') ? holder('vice').s.politics / 400 : 0) - (S.res.exposure - 60) / 200);
+          if (Math.random() < p) { add('exposure', -15); return `「……杞憂であったか」${name}は去った（成功率 ${Math.round(p * 100)}%・疑念 -15）。`; }
+          hurt(25); add('exposure', 10); return `見抜かれた！ 斬りかかられ、近衛兵が割って入る間に陛下は傷を負った（成功率 ${Math.round(p * 100)}%・健康 -25・疑念 +10）。`;
+        } },
+      ];
+      const ap = apprentice();
+      if (ap && ap.status === 'active') c.push({ label: `${dn(ap)}を呼び、迎え撃たせる`, desc: `武勇 ${ap.s.force} 対 ${pow}`, run: () => {
+        if (ap.s.force + R(0, 40) >= pow + R(0, 30)) { if (m) m.alive = false; add('exposure', 8); return `${dn(ap)}が${name}を討ち取った（疑念 +8）。`; }
+        if (guardsOf(ap.id).length) { const n = guardLoss(ap.id, 1); ap.status = 'wounded'; ap.back = S.year + 1; add('exposure', 8); return `${dn(ap)}は敗れたが、護衛の${n}が身代わりとなった。${name}は去った（疑念 +8）。`; }
+        kill(ap); add('exposure', 8); return `✝ ${dn(ap)}は${name}に斬られた……（疑念 +8）。`;
+      } });
+      return c;
+    } };
+}
 
 const OFFICER_A = ['アーデン', 'ブレン', 'カシア', 'ドレイヴ', 'エリン', 'ファロウ', 'ガレス', 'ヘルナ', 'イゾルデ', 'ジャレク', 'ケイラン', 'リオラ', 'マルコン', 'ネレス', 'オーヴェル', 'ペラン', 'クィント', 'ローワン', 'セヴラ', 'トラヴェン'];
 const OFFICER_B = ['ヴォス', 'ケイル', 'ドラン', 'マルヴェス', 'ソーン', 'レイク', 'ヴァレン', 'クロウ', 'ハスク', 'ベルン', 'ストラード', 'イェガー'];
@@ -414,6 +474,25 @@ const EVENTS = [
       { label: `「${RANKS.empire[5]}」に留める`, desc: '野心を抑える', run: () => { setRank(ap, Math.max(ap.rank, 5)); return `${dn(ap)}は${RANKS.empire[5]}の位を得た。`; } },
       { label: '位は与えぬ。功で示せ', desc: '忠誠 -5', run: () => { ap.loyalty -= 5; return `${dn(ap)}は黙して頭を垂れた。`; } },
     ]; } },
+
+  { id: 'snap_election', once: false, prio: 150, cond: () => S.flags.snapElection && S.mabs >= S.flags.snapElection && !S.flags.chancellor, ...SEC, title: '臨時議長選挙',
+    text: () => `議長の死を受け、元老院で<b>臨時議長選挙</b>が行われます。<br>対立候補は清廉で知られるベイル・アンティリーズ議員。<br>陛下の支持 ${S.res.support}。いかがなさいますか？`,
+    choices: () => {
+      const vote = async (bonus, label) => {
+        const p = clampP(S.res.support / 110 + bonus);
+        S.flags.snapElection = null;
+        if (Math.random() < p) {
+          await chanSenate([{ who: '元老院副議長', text: '「投票の結果……パルパティーン議員を、新たな最高議長に選出します」' }], '最高議長 パルパティーン');
+          becomeChancellor('assassinate'); return fx({ support: 5 }, `選挙に勝利した（勝率 ${Math.round(p * 100)}%）。${label}`);
+        }
+        return fx({ support: -6 }, `選挙に敗れた（勝率 ${Math.round(p * 100)}%）。アンティリーズが議長に就いた。別の道（不信任・選挙戦・醜聞・暗殺）を探るしかない。`);
+      };
+      return [
+        { label: '悲劇の英雄として演説する', desc: '演説ミニゲームで勝率が変わる', run: async () => { const sc = await MG.speech({ title: '臨時議長選挙の演説', words: speechWords('chancellor') }); return vote(0.1 + (sc - 0.5) * 0.4, '演説は議場を揺さぶった。'); } },
+        { label: '票を買う', desc: 'クレジット -80 / 勝率 +25% / 疑念 +5', cond: () => S.res.credits >= 80, run: () => { add('credits', -80); add('exposure', 5); return vote(0.25, '金は雄弁であった。'); } },
+        { label: '天運に任せる', run: () => vote(0, '') },
+      ];
+    } },
 
   { id: 'empire_org', once: true, prio: 96, cond: () => S.flags.empire, ...SEC, title: '帝国の組織',
     text: '帝国は樹立されました。ですが、まだ器にすぎません。<br>艦隊、保安局、宣伝、財務──どのような部署を置き、誰を長官に任じ、何百万の人員を動かすか。<br><b>陛下ご自身が組織を設計なさいませ。</b>最初の3つの部署は勅命・クレジットなしで創設できます。<br><br>（「組織」タブで、名称・長官と補佐・人員の規模・目的を選びます）',
