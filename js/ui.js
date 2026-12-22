@@ -60,6 +60,10 @@ const UI = (() => {
     if (S.flags.ds === 1) h += bar('デス・スター建造', S.ds.progress, 100, 'gold');
     if (S.flags.ds === 2) h += `<div class="kv"><span>デス・スター</span><b>完全稼働</b></div>`;
     if (S.flags.ds2 === 1) h += bar('第二デス・スター建造', S.ds2.progress, 100, 'gold');
+    if (S.captives || S.inqCorps) h += `<div class="kv"><span>ジェダイの捕虜／尋問官</span><b>${S.captives}名／${S.inqCorps}名</b></div>`;
+    if (troopTotal()) h += `<div class="kv"><span>直属部隊（陛下）</span><b>${troopsOf('emperor')}</b></div>`;
+    if (S.exegol.started) h += S.exegol.progress >= 100 ? `<div class="kv"><span>エグゼゴル</span><b>${S.flags.reborn ? `蘇生済（器の寿命 ${maxHealth()}）` : '不死の器 完成'}</b></div>` : bar('エグゼゴル：不死の器', S.exegol.progress, 100, 'red');
+    if (rightHand()) h += `<div class="kv"><span>右腕</span><b>${dn(rightHand())}（${GOALS[S.rightHand.goal].name}）</b></div>`;
     h += `<h3 class="serif">国家予算の方針</h3><select id="budget">${Object.entries(BUDGETS).filter(([k, b]) => !b.avail || b.avail()).map(([k, b]) => `<option value="${k}" ${S.budget === k ? 'selected' : ''}>${b.name}（${b.desc}）</option>`).join('')}</select>
       <div class="hint">毎年財源25を使い、自動で執行されます。</div>`;
     if (S.flags.empire) h += `<h3 class="serif">国家方針</h3><div class="kv"><span>${S.doctrine ? DOCTRINES[S.doctrine].name : '未定'}</span></div><div class="hint">${S.doctrine ? DOCTRINES[S.doctrine].desc : ''}<br>変更は玉座の間の「国家方針の転換」から（勅命1）。</div>`;
@@ -96,6 +100,8 @@ const UI = (() => {
       r.push(`軍事力110と忠実な軍司令官で<b>軍事クーデター</b>（現在 ${S.res.military}）`);
       return '帝国への道をお選びください。<br>・' + r.join('<br>・');
     }
+    if (!rightHand() && S.turn >= 4 && S.turn % 5 === 4) return '日々の差配がお忙しければ、玉座の間で<b>右腕</b>をお選びになり、目的だけをお伝えくださいませ。あとはその者が取り計らいます。';
+    if (S.flags.empire && !S.exegol.started && S.age >= 70) return '御身もお歳を召されました。<b>エグゼゴル計画</b>で不死の器をご用意なさっては。史実の陛下も、死の先に備えておられました。';
     if (guardsOf('emperor').length < empCap() - 2 && S.res.credits >= 60) return `陛下の${guardTitle()}が手薄です（${guardsOf('emperor').length}/${empCap()}人）。<b>「近衛兵」</b>から選抜を行い、身辺を固めなさいませ。余った者は弟子や重臣の護衛に。`;
     const empty = Object.keys(POSTS).filter(k => POSTS[k].avail() && !holder(k));
     if (empty.length && postCandidates().some(p => !p.post)) return `空席の要職があります（${empty.map(k => POSTS[k].name()).join('、')}）。<b>「人事」</b>で任命を。`;
@@ -129,6 +135,7 @@ const UI = (() => {
     const normal = ACTIONS.filter(a => !a.grand && a.show());
     const apps = inService().filter(a => a.role !== 'official' || a.post);
     return `${throneScene()}<div class="secretary">${Art.portrait('secretary')}<div><div class="sec-name">侍従官スライ・ムーアの進言</div><div class="sec-text">${advice()}</div></div></div>
+      ${rightHandPanel()}
       ${grand.length ? `<h3 class="serif">大計画の勅命</h3><div class="actions">${grand.map(actionCard).join('')}</div>` : ''}
       <h3 class="serif">勅命</h3><div class="actions">${normal.map(actionCard).join('')}
         <button class="act" data-go="map"><span class="act-i">🚀</span><span class="act-n">行幸</span><span class="act-d">シャトルで各地を訪れ、威光を示す。到着の儀あり。</span><span class="act-c">勅命 1 ・ 銀河図から行き先を選ぶ</span></button></div>
@@ -136,6 +143,14 @@ const UI = (() => {
       <div class="mini-apps">${apps.length ? apps.map(a => `<div class="mini-app">${Art.portrait(a.portrait)}<div><b>${dn(a)}</b><small>${roleName(a)}</small><small class="dim">${a.role === 'official' ? statLine(a, POSTS[a.post].stat) : (a.directive === 'auto' ? '自律行動' : '勅命：' + MISSIONS[a.directive].name) + '／前年：' + a.lastAction}</small></div></div>`).join('') : '<div class="dim">現在、仕える者はおりません。</div>'}</div>`;
   }
 
+  function rightHandPanel() {
+    const cands = S.people.filter(p => p.status === 'active' && p.role && (p.role !== 'official' || p.post));
+    const rh = rightHand(), g = S.rightHand.goal;
+    return `<div class="rhand"><div class="rh-h serif">右腕への委任</div>
+      <div class="rh-row"><label>右腕：<select id="rh-who"><option value="">（置かない──すべて自ら差配する）</option>${cands.map(p => `<option value="${p.id}" ${S.rightHand.id === p.id ? 'selected' : ''}>${dn(p)}（${rankName(p)}・${roleName(p)}）</option>`).join('')}</select></label>
+      <label>目的：<select id="rh-goal">${Object.entries(GOALS).map(([k, v]) => `<option value="${k}" ${g === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label></div>
+      <div class="sm dim">${rh ? `${dn(rh)}が毎年、「${GOALS[g].name}」（${GOALS[g].desc}）に向けて自ら施策を行い（${STAT_NAMES[GOALS[g].stat]} ${rhSkill(rh, g)}${rhSkill(rh, g) >= 75 ? '・年2回' : '・年1回'}）、勅命を受けていないシスへの指図、空席の人事、近衛兵の編成、予算も任されます。陛下の勅命は使いません。` : '右腕を置けば、大まかな目的を伝えるだけで日々の差配を任せられます。'}</div></div>`;
+  }
   function throneScene() {
     const f = S.flags, emp = f.empire;
     const R = (s => () => { s = (s * 9301 + 49297) % 233280; return s / 233280; })(7);
@@ -207,6 +222,15 @@ const UI = (() => {
   function stats(a) {
     return `<div class="stats5">${Object.keys(STAT_NAMES).filter(k => a.kind === 'force' || k !== 'force').map(k => `<span><small>${STAT_NAMES[k]}</small><b>${a.s[k]}</b></span>`).join('')}</div>`;
   }
+  function rankBox(a) {
+    if (!a.role || a.status === 'dead') return '';
+    const nm = nextMerit(a);
+    const pct = nm ? Math.min(100, Math.round(a.merit / nm * 100)) : 100;
+    return `<div class="rankbox"><span class="rk serif">${rankName(a)}</span><span class="sm dim">功績 ${a.merit}${nm ? ` / 次の昇進 ${nm}` : a.rank >= RANKS.TOP ? '（最高位）' : '（ここから先は陛下の任命のみ）'}</span>
+      <span class="rkbtns"><button class="btn sm" data-rank="${a.id}:1" ${a.rank >= RANKS.TOP ? 'disabled' : ''} title="昇進させる">▲</button><button class="btn sm" data-rank="${a.id}:-1" ${a.rank <= 1 ? 'disabled' : ''} title="降格させる">▼</button></span>
+      <div class="bar thin"><i style="width:${pct}%"></i></div>
+      <div class="sm dim">護衛 ${guardCapFor(a)}人まで${troopCap(a.id) ? `・直属部隊 ${troopsOf(a.id)}/${troopCap(a.id)}` : ''}${inShadow(a) ? '・帝国樹立まで影で働く' : ''}</div></div>`;
+  }
   function heirBtn(a) {
     const ok = a.role === 'apprentice' || (a.role === 'official' && (a.post === 'vice' || a.post === 'military'));
     return ok && S.heir !== a.id && a.status === 'active' ? `<button class="btn sm" data-heir="${a.id}">後継者に指名<small>他の者は嫉妬する</small></button>` : '';
@@ -216,7 +240,7 @@ const UI = (() => {
     const danger = a.role && a.ambition - a.loyalty >= 20;
     return `<div class="app-card ${a.status !== 'active' && a.status !== 'candidate' ? 'off' : ''} ${S.heir === a.id ? 'heir' : ''} ${a.role === 'apprentice' ? 'appr' : ''}">
       <div class="app-top">${Art.portrait(a.portrait)}<div><h3 class="serif">${dn(a)}${S.heir === a.id ? ' <span class="tag">後継者</span>' : ''}</h3><div class="role">${roleName(a) || (a.kind === 'force' ? '暗黒面の素質を持つ者' : '登用候補')}</div><p class="dim">${a.bio}</p>${st ? `<p class="warn">${st}</p>` : ''}${danger && a.status === 'active' ? '<p class="warn">⚠ 野心が忠誠を上回りつつある……</p>' : ''}</div></div>
-      ${stats(a)}${bar('忠誠', a.loyalty, 100, 'green')}${bar('野心', a.ambition, 100, 'red')}${inner || ''}</div>`;
+      ${rankBox(a)}${stats(a)}${bar('忠誠', a.loyalty, 100, 'green')}${bar('野心', a.ambition, 100, 'red')}${inner || ''}</div>`;
   }
   function loyaltyBtns(a) {
     return `<button class="btn sm" data-reward="${a.id}" ${S.res.credits < 20 ? 'disabled' : ''}>褒賞を与える<small>財源20・忠誠+10</small></button>
@@ -238,7 +262,8 @@ const UI = (() => {
     };
     return `<div class="hint top"><b>シスの掟は「二人」</b>──師と弟子、常にただ二人。弟子が生きている限り、ほかの者を弟子にはできません。<br>
       暗黒面に引き入れた者は<b>「手駒」</b>（弟子の予備・最大3人）として控えさせ、弟子が斃れたときに昇格させます。手駒は弟子の座を渇望し、年々野心を募らせます。<br>
-      シスは毎年<b>自分で考えて動きます</b>。勅命を与えればそれを最優先します（無料・いつでも変更可）。</div>
+      シスは毎年<b>自分で考えて動きます</b>。勅命を与えればそれを最優先します（無料・いつでも変更可）。<br>
+      ${S.flags.empire ? 'いまシスは帝国の階級を帯びて<b>表で</b>働いています。' : '帝国樹立までシスは<b>影で</b>働きます（役職・護衛・直属部隊は持てず、表立った工作は疑念を招きます）。'}　ジェダイ狩りでは捕虜を得ることがあり、尋問すれば尋問官として帝国に仕えます（捕虜 ${S.captives}名・尋問官 ${S.inqCorps}名）。</div>
       <h3 class="serif">弟子</h3><div class="apps">${ap ? sithCard(ap) : '<p class="warn">弟子の座は空いている。手駒を昇格させるか、素質ある者を暗黒面に引き入れよ。</p>'}</div>
       <h3 class="serif">暗黒面の手駒（弟子の予備）</h3><div class="apps">${ag.length ? ag.map(sithCard).join('') : '<p class="dim">手駒はいない。</p>'}</div>
       <h3 class="serif">暗黒面の素質を持つ者</h3><div class="apps">${cands.length ? cands.map(c => personCard(c, `<div class="kv sm"><span>誘惑の成功率</span><b>${Math.round(Math.min(0.95, c.susc * 0.6 + S.res.darkside / 250) * 100)}%</b></div>
@@ -251,34 +276,39 @@ const UI = (() => {
       const P_ = POSTS[k], h = holder(k);
       if (!P_.avail()) return `<div class="post off"><div class="post-h"><b class="serif">${P_.name()}</b><small>重視：${STAT_NAMES[P_.stat]}</small></div><div class="dim sm">${P_.desc}<br>（${k === 'military' ? 'クローン軍接収後' : '帝国樹立後'}に設置）</div></div>`;
       return `<div class="post"><div class="post-h"><b class="serif">${P_.name()}</b><small>重視：${STAT_NAMES[P_.stat]}</small></div><div class="dim sm">${P_.desc}</div>
-        ${h ? `<div class="post-who">${Art.portrait(h.portrait)}<div><b>${h.name}</b>${S.heir === h.id ? ' <span class="tag">後継者</span>' : ''}<div class="sm">${statLine(h, P_.stat)}</div><div class="sm dim">忠誠 ${h.loyalty} / 野心 ${h.ambition}</div></div></div>` : '<div class="warn sm">空席</div>'}
+        ${h ? `<div class="post-who">${Art.portrait(h.portrait)}<div><b>${dn(h)}</b>${S.heir === h.id ? ' <span class="tag">後継者</span>' : ''}<div class="sm">${statLine(h, P_.stat)}</div><div class="sm dim">忠誠 ${h.loyalty} / 野心 ${h.ambition}</div></div></div>${rankBox(h)}` : '<div class="warn sm">空席</div>'}
         <div class="app-btns"><button class="btn sm" data-appoint="${k}">${h ? '交代させる' : '任命する'}</button>${h ? `<button class="btn sm" data-dismiss="${h.id}">罷免する<small>忠誠-10</small></button>${loyaltyBtns(h)}${heirBtn(h)}` : ''}</div></div>`;
     }).join('');
     const pool = S.people.filter(p => p.kind === 'official' && !p.post && (p.status === 'candidate' || (p.status === 'active' && p.role === 'official')));
     return `<div class="hint top">要職に誰を据えるかで、銀河の運命が変わります。任命・交代は<b>勅命を使わず</b>いつでも行えます。<br>
       ただし野心ある者に権力を与えれば、謀反や<b>クーデター</b>の危険も。特に軍の長は統率が高いほど頼もしく、そして恐ろしい。<br>
-      宰相・軍最高司令官は<b>後継者</b>（フォースなき「人の帝国」）にも指名できます。</div>
+      宰相・軍最高司令官は<b>後継者</b>（フォースなき「人の帝国」）にも指名できます。<br>
+      全員が<b>階級</b>を持ち、働きで功績を積むと自動で昇進します（${RANKS.empire[RANKS.TOP]}だけは陛下の任命のみ）。▲▼で陛下自ら昇進・降格させられます。帝国樹立後はシスも役職に就けます。</div>
       <div class="posts">${rows}</div>
       <h3 class="serif">登用を待つ人材</h3><div class="apps">${pool.length ? pool.map(p => personCard(p)).join('') : '<p class="dim">今はいない。時代が進めば新たな人材が頭角を現す。</p>'}</div>`;
   }
   function viewGuard() {
     guardCleanup();
-    const gt = guardTitle(), eg = guardsOf('emperor').sort((a, b) => b.skill - a.skill), pc = personCap();
+    const gt = guardTitle(), eg = guardsOf('emperor').sort((a, b) => b.skill - a.skill);
     const owners = guardable();
     const sel = g => `<select data-gassign="${g.id}"><option value="emperor" ${g.assign === 'emperor' ? 'selected' : ''}>陛下</option>
       ${owners.map(p => `<option value="${p.id}" ${g.assign === p.id ? 'selected' : ''}>${dn(p)}（${roleName(p)}）</option>`).join('')}
       <option value="" ${!g.assign ? 'selected' : ''}>予備</option><option value="dismiss">除隊させる</option></select>`;
     const row = g => `<div class="grow"><span class="gname">${g.name}</span><span class="gstat">武勇 <b>${g.skill}</b></span><span class="gstat">忠誠 <b>${g.loyalty}</b></span><span class="gstat dim">勤続${S.year - g.since}年</span>${sel(g)}</div>`;
     const reserve = S.guards.filter(g => g.alive && !g.assign).sort((a, b) => b.skill - a.skill);
-    const ownerCards = owners.map(p => { const gs = guardsOf(p.id); return `<div class="gcard"><div class="gcard-h">${Art.portrait(p.portrait)}<div><b>${dn(p)}</b><div class="sm dim">${roleName(p)}${S.heir === p.id ? '・後継者' : ''}</div><div class="sm">護衛 ${gs.length}/${pc}人　守りの力 ${guardPower(p.id)}</div></div></div>${gs.map(row).join('') || '<div class="dim sm">護衛なし（刺客や決闘で命を落としやすい）</div>'}</div>`; }).join('');
+    const ownerCards = owners.map(p => { const gs = guardsOf(p.id); return `<div class="gcard"><div class="gcard-h">${Art.portrait(p.portrait)}<div><b>${dn(p)}</b><div class="sm dim">${roleName(p)}${S.heir === p.id ? '・後継者' : ''}</div><div class="sm">${rankName(p)}・護衛 ${gs.length}/${guardCapFor(p)}人　守りの力 ${guardPower(p.id)}</div></div></div>${gs.map(row).join('') || '<div class="dim sm">護衛なし（刺客や決闘で命を落としやすい）</div>'}</div>`; }).join('');
+    const shadow = S.people.filter(p => p.role && inShadow(p) && p.status !== 'dead');
     return `<div class="hint top">${gt}は陛下の身辺を守り、謀反人や刺客を阻みます。余った者は<b>弟子・手駒・重臣の護衛</b>につけられ、刺客や決闘で主の身代わりとなって命を救います。主の謀反を阻むこともあります。<br>
-      陛下の${gt}の定員は時代とともに増えます（議員2・議長4・非常時大権6・皇帝8）。重要人物1人につけられる護衛は<b>陛下の${gt}の数より少なく</b>（現在 ${pc}人まで）。俸給は1人あたり毎年財源3。</div>
+      陛下の${gt}の定員は時代とともに増えます（議員2・議長4・非常時大権6・皇帝10）。重要人物につけられる護衛は<b>階級</b>で決まります（${RANKS.guards.slice(1).map((n, i) => `${rankNameOf(i + 1)}${n}`).join('・')}）。俸給は1人あたり毎年財源2。</div>
       <div class="app-btns"><button class="btn grandb" data-go-trial ${actionState(ACTIONS.find(a => a.id === 'guardtrial')) ? 'disabled' : ''}>🛡 ${gt}の選抜（勅命1・財源30）</button>
         <button class="btn" data-autoguard>自動編成<small>強い者を陛下に、残りを重要人物へ</small></button></div>
       <h3 class="serif">陛下の${gt}（${eg.length}/${empCap()}人・守りの力 ${guardPower('emperor')}）</h3>
       <div class="gcard emp">${eg.map(row).join('') || '<div class="warn sm">陛下を守る者がいない！</div>'}</div>
-      <h3 class="serif">重要人物の護衛</h3><div class="gcards">${ownerCards || '<p class="dim">護衛をつけられる人物がいない（弟子・手駒・役職にある臣下につけられます）。</p>'}</div>
-      <h3 class="serif">予備（${reserve.length}人）</h3><div class="gcard">${reserve.map(row).join('') || '<div class="dim sm">予備の者はいない。</div>'}</div>`;
+      <h3 class="serif">重要人物の護衛</h3><div class="gcards">${ownerCards || '<p class="dim">護衛をつけられる人物がいない（佐官以上の弟子・手駒・役職にある臣下につけられます）。</p>'}</div>${shadow.length ? `<div class="hint">影で働くシス（${shadow.map(dn).join('、')}）には帝国樹立まで護衛をつけられない。</div>` : ''}
+      <h3 class="serif">予備（${reserve.length}人）</h3><div class="gcard">${reserve.map(row).join('') || '<div class="dim sm">予備の者はいない。</div>'}</div>
+      ${troopCap('emperor') ? `<h3 class="serif">直属部隊</h3><div class="hint">陛下と、${RANKS.empire[RANKS.TOP]}の位にある者だけが直属部隊を持てます。クーデターや謀反に備え、預けた者の任務（反乱軍掃討・前線・制圧・ジェダイ狩り）を強めます。兵8につき毎年財源1。</div>
+      <div class="gcard emp"><div class="grow"><span class="gname">陛下の直属部隊</span><span class="gstat">兵力 <b>${troopsOf('emperor')}</b> / ${troopCap('emperor')}</span></div>
+        ${troopHolders().map(p => `<div class="grow"><span class="gname">${dn(p)}</span><span class="gstat">兵力 <b>${troopsOf(p.id)}</b> / ${troopCap(p.id)}</span><span class="app-btns" style="margin-left:auto"><button class="btn sm" data-troop="${p.id}:10">10を預ける</button><button class="btn sm" data-troop="${p.id}:-10">10を戻す</button></span></div>`).join('') || `<div class="dim sm">${RANKS.empire[RANKS.TOP]}の位にある者がいない。</div>`}</div>` : ''}`;
   }
   function viewDiplo() {
     const cards = S.factions.map(f => {
@@ -308,6 +338,9 @@ const UI = (() => {
       ${stage('第二幕：銀河帝国への道', f.empire, eroutes[f.empireRoute], ['<b>史実の道</b>：クローン軍→開戦→非常時大権→オーダー66→帝国演説', '<b>合法の道</b>：非常時大権を得て支持88で元老院が帝政を承認。ジェダイが残り、後で粛清が必要', '<b>覇道</b>：クローン軍を得て、軍事力110と忠実な軍司令官（統率70・忠誠60）でクーデター。戦争不要だが支持-30、反乱同盟が即座に蜂起'])}
       ${stage('第三幕：帝国の存続と安定', g[1].ok && g[2].ok, null, ['<b>人事</b>：宰相・保安局長・軍最高司令官・兵器開発局長・グランド・モフを任命', '<b>国家方針</b>：恐怖支配／懐柔／軍拡／諸星系協調', '<b>外交</b>：諸勢力と条約を結び、財源や軍事力の援助を得る', '<b>軍事</b>：デス・スター、反乱軍基地への総攻撃、エンドアの罠'])}
       ${stage('終幕：継承', heirOk(S.heir ? P(S.heir) : null), S.heir ? dn(P(S.heir)) : null, ['シスの弟子に継がせる「シスの帝国」', '宰相か軍最高司令官に継がせる「人の帝国」'])}
+      <h3 class="serif">史実のパルパティーンとの比較</h3>
+      <div class="hint">正史で皇帝が成したこと。同じ道を歩むも、別の道を選ぶも陛下の自由です。</div>
+      <ul class="plan canon">${CANON.map(c => { let ok = false, alt = false; try { ok = !!c.ok(); alt = !ok && c.alt && !!c.alt(); } catch (e) { } return `<li class="${ok ? 'done' : ''}"><span class="cy">${yearStr(c.y)}</span>${ok ? '✔' : alt ? '✦' : '□'} ${c.t}${alt ? '<small class="dim">（別の道で達成）</small>' : ''}</li>`; }).join('')}</ul>
       <h3 class="serif">最終評価の条件（崩御時に判定）</h3><ul class="plan">${g.map(x => `<li class="${x.ok ? 'done' : ''}">${x.ok ? '✔' : '□'} ${x.label}</li>`).join('')}</ul>
       <h3 class="serif">破滅の道</h3><ul class="plan sm">
         <li>疑念100 ─ ジェダイに正体を暴かれる（オーダー66前）</li><li>支持5以下 ─ 罷免・失脚（帝国樹立前）</li>
@@ -377,6 +410,17 @@ const UI = (() => {
     });
     on('[data-autoguard]', () => { autoArrange(); Sound.stomp(); toast('近衛兵を編成し直した'); save(); render(); });
     on('[data-go-trial]', () => doAction('guardtrial'));
+    on('[data-rank]', async b => {
+      const [id, d] = b.dataset.rank.split(':'); const a = P(id); if (!a) return;
+      const r = Math.max(1, Math.min(RANKS.TOP, a.rank + +d));
+      const i = await modal({ portrait: a.portrait, speaker: dn(a), title: +d > 0 ? '昇進の勅命' : '降格の勅命', body: `${dn(a)}を<b>${rankName(a)}</b>から<b>${rankNameOf(r)}</b>へ${+d > 0 ? '昇進' : '降格'}させますか？<br>${+d > 0 ? '忠誠 +6・野心 +4' : '忠誠 -12・野心 +8（恨みを買う）'}${r >= RANKS.TOP && +d > 0 ? `<br>${rankNameOf(r)}は直属部隊を持ち、護衛を${RANKS.guards[RANKS.TOP]}人までつけられる。提督たちも逆らえぬ地位だ。` : ''}`, choices: [{ label: '勅命を下す' }, { label: 'やめておく' }] });
+      if (i !== 0) return;
+      const up = imperialRank(a, +d); if (up === null) return;
+      Sound.stomp(); if (!up) Sound.thud(); toast(`${dn(a)}は${rankName(a)}となった`); save(); render();
+    });
+    on('[data-troop]', b => { const [id, n] = b.dataset.troop.split(':'); const k = +n > 0 ? moveTroops('emperor', id, +n) : moveTroops(id, 'emperor', -n); if (!k) toast('動かせる兵がいない、または定員に達している'); else { Sound.stomp(); save(); render(); } });
+    const rw = view.querySelector('#rh-who'); if (rw) rw.onchange = () => { S.rightHand.id = rw.value || null; const p = rightHand(); toast(p ? `${dn(p)}「御意。万事お任せを」` : '右腕を置かず、すべて自ら差配する'); save(); render(); };
+    const rg = view.querySelector('#rh-goal'); if (rg) rg.onchange = () => { S.rightHand.goal = rg.value; toast(`目的を「${GOALS[rg.value].name}」と定めた`); save(); render(); };
     on('[data-dip]', b => { const [f, k] = b.dataset.dip.split(':'); diplomacy(f, k); });
   }
 

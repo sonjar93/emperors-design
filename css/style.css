@@ -412,3 +412,13 @@ body.zapflash::after { content: ''; position: fixed; inset: 0; z-index: 1400; po
 .grow select { margin-left: auto; max-width: 52%; background: #111; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 4px; }
 .app-btns .btn.grandb { width: auto; flex: 1; }
 @media (max-width: 760px) { .gcards { grid-template-columns: 1fr; } .grow select { max-width: 100%; width: 100%; margin-left: 0; } }
+/* ---- 階級・右腕・史実 ---- */
+.rankbox { border: 1px solid #3a3020; background: rgba(217,180,90,.05); border-radius: 6px; padding: 6px 8px; margin: 6px 0; display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; }
+.rankbox .rk { color: var(--gold); font-size: 15px; } .rankbox .bar, .rankbox > div.sm { grid-column: 1 / -1; }
+.rkbtns { display: flex; gap: 4px; } .rkbtns .btn { padding: 3px 9px; }
+.bar.thin { height: 4px; } .bar.thin i { background: var(--gold); }
+.rhand { border: 1px solid #5a4520; border-radius: 8px; padding: 10px 12px; margin: 10px 0 4px; background: linear-gradient(#17130a, #0d0d10); }
+.rh-h { color: var(--gold); letter-spacing: .15em; margin-bottom: 6px; }
+.rh-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; } .rh-row select { background: #111; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 5px; max-width: 100%; }
+.rh-row label { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.plan.canon li { display: flex; gap: 8px; align-items: baseline; } .plan.canon .cy { color: var(--dim); font-size: 11px; min-width: 4.5em; }

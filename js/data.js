@@ -24,43 +24,89 @@ const PLANETS = [
    s: 能力（武勇・統率・政略・謀略・技術）/ susc: 暗黒面への誘惑されやすさ
    appear: 登場条件（eventOnly はイベントでのみ登場） */
 const PEOPLE = {
-  maul: { name: 'モール', darth: 'ダース・モール', kind: 'force', portrait: 'maul', s: { force: 84, command: 40, politics: 15, intrigue: 55, tech: 30 }, loyalty: 85, ambition: 25, eventOnly: true,
+  maul: { rank: 3, name: 'モール', darth: 'ダース・モール', kind: 'force', portrait: 'maul', s: { force: 84, command: 40, politics: 15, intrigue: 55, tech: 30 }, loyalty: 85, ambition: 25, eventOnly: true,
     bio: 'ダソミアの戦士。憎しみの化身たる暗殺者。ジェダイ狩りを何より好む。' },
-  dooku: { name: 'ドゥークー伯爵', darth: 'ダース・ティラナス', kind: 'force', portrait: 'tyranus', s: { force: 86, command: 62, politics: 85, intrigue: 80, tech: 40 }, loyalty: 60, ambition: 55, eventOnly: true,
+  dooku: { rank: 4, name: 'ドゥークー伯爵', darth: 'ダース・ティラナス', kind: 'force', portrait: 'tyranus', s: { force: 86, command: 62, politics: 85, intrigue: 80, tech: 40 }, loyalty: 60, ambition: 55, eventOnly: true,
     bio: '元ジェダイ・マスター。気品ある策謀家で、分離主義を率いる器。' },
-  ventress: { name: 'アサージ・ヴェントレス', darth: 'ダース・ヴェントレス', kind: 'force', portrait: 'ventress', s: { force: 74, command: 45, politics: 20, intrigue: 66, tech: 25 }, loyalty: 55, ambition: 50, susc: 0.65,
+  ventress: { rank: 2, name: 'アサージ・ヴェントレス', darth: 'ダース・ヴェントレス', kind: 'force', portrait: 'ventress', s: { force: 74, command: 45, politics: 20, intrigue: 66, tech: 25 }, loyalty: 55, ambition: 50, susc: 0.65,
     appear: () => S.flags.chancellor && S.year >= -27, bio: 'ダソミアの暗殺者。二刀のライトセーバーを操り、裏切りに敏い。' },
-  savage: { name: 'サヴァージ・オプレス', darth: 'ダース・オプレス', kind: 'force', portrait: 'savage', s: { force: 79, command: 30, politics: 8, intrigue: 18, tech: 10 }, loyalty: 50, ambition: 45, susc: 0.7,
+  savage: { rank: 2, name: 'サヴァージ・オプレス', darth: 'ダース・オプレス', kind: 'force', portrait: 'savage', s: { force: 79, command: 30, politics: 8, intrigue: 18, tech: 10 }, loyalty: 50, ambition: 45, susc: 0.7,
     appear: () => S.flags.warStarted, bio: 'ナイトブラザーの怪力の戦士。知略には乏しい。' },
-  anakin: { name: 'アナキン・スカイウォーカー', darth: 'ダース・ベイダー', kind: 'force', portrait: 'vader', s: { force: 95, command: 82, politics: 35, intrigue: 30, tech: 78 }, loyalty: 75, ambition: 35, eventOnly: true,
+  anakin: { rank: 3, name: 'アナキン・スカイウォーカー', darth: 'ダース・ベイダー', kind: 'force', portrait: 'vader', s: { force: 95, command: 82, politics: 35, intrigue: 30, tech: 78 }, loyalty: 75, ambition: 35, eventOnly: true,
     bio: '堕ちた選ばれし者。帝国最強の執行者にして、卓越した操縦士・技術者。' },
-  inquisitor: { name: '大尋問官', darth: 'ダース・インクイジタス', kind: 'force', portrait: 'sith', s: { force: 71, command: 45, politics: 25, intrigue: 70, tech: 30 }, loyalty: 70, ambition: 35, susc: 0.85,
+  inquisitor: { rank: 3, name: '大尋問官', darth: 'ダース・インクイジタス', kind: 'force', portrait: 'sith', s: { force: 71, command: 45, politics: 25, intrigue: 70, tech: 30 }, loyalty: 70, ambition: 35, susc: 0.85,
     appear: () => S.flags.order66, bio: '騎士団を裏切った元ジェダイ。ジェダイ狩りの専門家。' },
-  mara: { name: 'マラ・ジェイド', darth: 'ダース・ジェイド', kind: 'force', portrait: 'mara', s: { force: 64, command: 35, politics: 45, intrigue: 89, tech: 35 }, loyalty: 82, ambition: 30, susc: 0.8,
+  mara: { rank: 3, name: 'マラ・ジェイド', darth: 'ダース・ジェイド', kind: 'force', portrait: 'mara', s: { force: 64, command: 35, politics: 45, intrigue: 89, tech: 35 }, loyalty: 82, ambition: 30, susc: 0.8,
     appear: () => S.flags.empire && S.year >= S.flags.empireYear + 8, bio: '「皇帝の手」と呼ばれる若き密偵。陛下にのみ忠誠を誓う。' },
-  luke: { name: 'ルーク・スカイウォーカー', darth: 'ダース・スカイウォーカー', kind: 'force', portrait: 'luke', s: { force: 88, command: 62, politics: 50, intrigue: 40, tech: 65 }, loyalty: 55, ambition: 40, eventOnly: true,
+  luke: { rank: 2, name: 'ルーク・スカイウォーカー', darth: 'ダース・スカイウォーカー', kind: 'force', portrait: 'luke', s: { force: 88, command: 62, politics: 50, intrigue: 40, tech: 65 }, loyalty: 55, ambition: 40, eventOnly: true,
     bio: 'ベイダーの息子。暗黒面に堕ちた若き力は未知数。' },
 
-  amedda: { name: 'マス・アメダ', kind: 'official', portrait: 'amedda', s: { force: 0, command: 20, politics: 78, intrigue: 55, tech: 20 }, loyalty: 82, ambition: 30,
+  amedda: { rank: 4, name: 'マス・アメダ', kind: 'official', portrait: 'amedda', s: { force: 0, command: 20, politics: 78, intrigue: 55, tech: 20 }, loyalty: 82, ambition: 30,
     appear: () => true, bio: '元老院の重鎮。陛下の忠実な代弁者。' },
-  pestage: { name: 'サテ・ペステージ', kind: 'official', portrait: 'officer2', s: { force: 0, command: 25, politics: 82, intrigue: 74, tech: 20 }, loyalty: 58, ambition: 72,
+  pestage: { rank: 4, name: 'サテ・ペステージ', kind: 'official', portrait: 'officer2', s: { force: 0, command: 25, politics: 82, intrigue: 74, tech: 20 }, loyalty: 58, ambition: 72,
     appear: () => true, bio: '野心的な側近。有能だが油断ならない。' },
-  tarkin: { name: 'ウィルハフ・ターキン', kind: 'official', portrait: 'tarkin', s: { force: 0, command: 86, politics: 70, intrigue: 65, tech: 50 }, loyalty: 70, ambition: 62,
+  tarkin: { rank: 3, name: 'ウィルハフ・ターキン', kind: 'official', portrait: 'tarkin', s: { force: 0, command: 86, politics: 70, intrigue: 65, tech: 50 }, loyalty: 70, ambition: 62,
     appear: () => S.flags.chancellor, bio: '冷徹な軍人。恐怖による統治（ターキン・ドクトリン）を唱える。' },
-  yularen: { name: 'ウルフ・ユラーレン', kind: 'official', portrait: 'officer', s: { force: 0, command: 62, politics: 40, intrigue: 80, tech: 40 }, loyalty: 86, ambition: 18,
+  yularen: { rank: 3, name: 'ウルフ・ユラーレン', kind: 'official', portrait: 'officer', s: { force: 0, command: 62, politics: 40, intrigue: 80, tech: 40 }, loyalty: 86, ambition: 18,
     appear: () => S.flags.warStarted, bio: '実直な艦長にして情報将校。' },
-  krennic: { name: 'オーソン・クレニック', kind: 'official', portrait: 'krennic', s: { force: 0, command: 50, politics: 45, intrigue: 40, tech: 88 }, loyalty: 55, ambition: 80,
+  krennic: { rank: 3, name: 'オーソン・クレニック', kind: 'official', portrait: 'krennic', s: { force: 0, command: 50, politics: 45, intrigue: 40, tech: 88 }, loyalty: 55, ambition: 80,
     appear: () => S.flags.warStarted, bio: '兵器開発の鬼才。出世欲が強い。' },
-  isard: { name: 'アーマンド・アイサード', kind: 'official', portrait: 'officer', s: { force: 0, command: 40, politics: 55, intrigue: 87, tech: 30 }, loyalty: 76, ambition: 45,
+  isard: { rank: 3, name: 'アーマンド・アイサード', kind: 'official', portrait: 'officer', s: { force: 0, command: 40, politics: 55, intrigue: 87, tech: 30 }, loyalty: 76, ambition: 45,
     appear: () => S.flags.empire, bio: '帝国諜報部の冷酷な長。' },
-  jerjerrod: { name: 'ティアン・ジャージャロッド', kind: 'official', portrait: 'officer', s: { force: 0, command: 40, politics: 35, intrigue: 25, tech: 73 }, loyalty: 76, ambition: 25,
+  jerjerrod: { rank: 2, name: 'ティアン・ジャージャロッド', kind: 'official', portrait: 'officer', s: { force: 0, command: 40, politics: 35, intrigue: 25, tech: 73 }, loyalty: 76, ambition: 25,
     appear: () => S.flags.empire, bio: '大規模建造の現場を仕切る技術将校。' },
-  thrawn: { name: 'スローン', kind: 'official', portrait: 'thrawn', s: { force: 0, command: 98, politics: 66, intrigue: 90, tech: 60 }, loyalty: 64, ambition: 40,
+  thrawn: { rank: 4, name: 'スローン', kind: 'official', portrait: 'thrawn', s: { force: 0, command: 98, politics: 66, intrigue: 90, tech: 60 }, loyalty: 64, ambition: 40,
     appear: () => S.flags.empire && S.year >= S.flags.empireYear + 5, bio: '異星人の天才戦略家。敵の芸術から思考を読む。' },
-  piett: { name: 'ファーマス・ピエット', kind: 'official', portrait: 'officer', s: { force: 0, command: 73, politics: 35, intrigue: 30, tech: 45 }, loyalty: 88, ambition: 15,
+  piett: { rank: 2, name: 'ファーマス・ピエット', kind: 'official', portrait: 'officer', s: { force: 0, command: 73, politics: 35, intrigue: 30, tech: 45 }, loyalty: 88, ambition: 15,
     appear: () => S.flags.empire && S.year >= S.flags.empireYear + 7, bio: '堅実な艦隊士官。忠誠心に厚い。' },
 };
 const NEW_SITH = [['ダース・ヴォラス', 'ヴォラス'], ['ダース・ケイリス', 'ケイリス'], ['ダース・ナイヒル', 'ナイヒル'], ['ダース・グレイヴ', 'グレイヴ']];
+
+/* ====== 階級 ======
+   皇帝以外の人物は階級を持つ。階級ごとに護衛の上限が決まり、最高位（ベイダーが最終的に就いた最高司令官）は直属部隊を持てる。
+   日々の働きと任務の成果で功績を積むと自動で昇進する（最高位だけは皇帝の任命による）。 */
+const RANKS = {
+  republic: ['無位', '補佐官', '上級補佐官', '顧問', '上級顧問', '筆頭顧問', '議長の右腕'],
+  empire: ['無位', '士官', '佐官', '将官', '提督・モフ', '大提督・グランド・モフ', '最高司令官'],
+  guards: [0, 0, 1, 2, 3, 4, 6],
+  merit: [0, 8, 18, 30, 45, 65, null],
+  TOP: 6, AUTO_MAX: 5,
+};
+
+/* ====== 右腕への委任（大まかな目的） ====== */
+const GOALS = {
+  power: { name: '権力の掌握', stat: 'politics', desc: '支持を集め、議長・帝国への道を整える', mission: () => !S.flags.warStarted && act('dooku') ? 'separatists' : 'politics' },
+  jedi: { name: 'ジェダイの根絶', stat: 'intrigue', desc: 'ジェダイを探り、狩り立てる', mission: () => 'hunt' },
+  rebels: { name: '反乱の鎮圧', stat: 'command', desc: '反乱軍を掃討し、基地を探す', mission: () => S.rebels.active && !S.rebels.crushed ? 'rebels' : 'intel' },
+  stability: { name: '安定統治と外交', stat: 'politics', desc: '諸勢力との関係と星系の支配を固める', mission: () => 'conquer' },
+  military: { name: '軍備の増強', stat: 'command', desc: '軍事力と陛下の直属部隊を増やす', mission: () => S.flags.warStarted && !S.flags.warEnded ? 'war' : 'conquer' },
+  wealth: { name: '国庫の充実', stat: 'politics', desc: '財源を集める', mission: () => 'politics' },
+};
+
+/* 捕虜から尋問官に転じた者のうち、特に素質のある者 */
+const INQ_NAMES = [['第二の姉妹', 'ダース・セカンダ'], ['第五の兄弟', 'ダース・クインタス'], ['第七の姉妹', 'ダース・セプティマ'], ['第八の兄弟', 'ダース・オクタヴス'], ['第九の姉妹', 'ダース・ノヴェナ']];
+
+/* ====== 史実のパルパティーン（正史） ======
+   ゲームの中で陛下が同じことを成したかを照らし合わせる */
+const CANON = [
+  { y: -32, t: 'ナブー危機を仕組み、同情票で最高議長に就任', ok: () => S.flags.chancellorRoute === 'vote', alt: () => S.flags.chancellor },
+  { y: -32, t: '弟子ダース・モールをナブーへ放つ', ok: () => S.flags.nabooCrisis && P('maul').status !== 'active' || S.seen.naboo_jedi },
+  { y: -22, t: 'ドゥークー伯爵（ティラナス）を弟子とし、分離主義を率いさせる', ok: () => P('dooku').wasApprentice, alt: () => P('dooku').role },
+  { y: -22, t: 'カミーノのクローン軍を接収し、クローン戦争を起こす', ok: () => S.flags.warStarted, alt: () => S.flags.clonesOrdered },
+  { y: -22, t: '非常時大権を手にする', ok: () => S.flags.emergency },
+  { y: -19, t: 'アナキンを堕としダース・ベイダーとする', ok: () => S.flags.vader },
+  { y: -19, t: 'オーダー66を発令し、ジェダイを粛清', ok: () => S.flags.order66 },
+  { y: -19, t: '演説によって銀河帝国を宣言', ok: () => S.flags.empireRoute === 'speech', alt: () => S.flags.empire },
+  { y: -19, t: 'ベイダーに帝国の高位を与え、皇帝の執行者とする', ok: () => { const v = P('anakin'); return v.role && v.rank >= RANKS.TOP; } },
+  { y: -18, t: '尋問官を組織し、ジェダイの生き残りを狩る', ok: () => S.flags.inquisitors },
+  { y: -18, t: 'ロイヤル・ガードに身辺を守らせる', ok: () => S.flags.empire && guardsOf('emperor').length >= 6 },
+  { y: -15, t: 'ターキンとクレニックにデス・スターを造らせる', ok: () => S.flags.ds >= 1 },
+  { y: -10, t: '密かにエグゼゴルで「シス・エターナル」を育て、不死の器を準備', ok: () => S.exegol && S.exegol.started },
+  { y: 0, t: '帝国元老院を解散し、地方総督に直接支配させる', ok: () => S.flags.senateDissolved },
+  { y: 4, t: '第二デス・スターを囮にエンドアで罠を張る', ok: () => S.flags.endorDone },
+  { y: 4, t: 'ベイダーに裏切られて反応炉へ落とされる──だがクローンの器に魂を移して生き延びる', ok: () => S.flags.reborn },
+  { y: 35, t: 'エグゼゴルから「ファイナル・オーダー」艦隊を率いて帰還する', ok: () => S.flags.finalOrder },
+];
 
 /* ====== 役職（人事） ====== */
 const POSTS = {
@@ -106,9 +152,11 @@ const MISSIONS = {
       const target = S.jedi.masters.find(x => x.alive && x.found);
       if (target && Math.random() < 0.7) return duel(a, target, m);
       if (S.jedi.count > 0) {
-        const k = Math.max(1, Math.round((a.s.force / 9 + R(0, 4)) * m));
-        S.jedi.count = Math.max(0, S.jedi.count - k);
-        return `${dn(a)}はジェダイの残党${k}名を討ち取った（残り ${S.jedi.count}名）`;
+        const k = Math.min(S.jedi.count, Math.max(1, Math.round((a.s.force / 9 + R(0, 4)) * m)));
+        const cap = Math.round(k * R(10, 40) / 100);
+        S.jedi.count = Math.max(0, S.jedi.count - k); S.captives = (S.captives || 0) + cap;
+        gainMerit(a, 2);
+        return `${dn(a)}はジェダイの残党を狩った：死亡${k - cap}名${cap ? `・<b>捕虜${cap}名</b>` : ''}（残り ${S.jedi.count}名）`;
       }
       add('intel', 5); return `${dn(a)}は隠れたジェダイ・マスターの痕跡を追っている（諜報 +5）`;
     } },
@@ -116,6 +164,7 @@ const MISSIONS = {
     run(a, m) {
       const k = Math.round(((a.s.force + a.s.command) / 50 + R(0, 2)) * m);
       S.rebels.strength = Math.max(0, S.rebels.strength - k); add('fear', 1);
+      gainMerit(a, 1 + Math.floor(k / 4));
       let s = `${dn(a)}は反乱軍の拠点を急襲した（反乱勢力 -${k}）`;
       if (!S.rebels.baseFound && Math.random() < 0.15 * m) { S.rebels.baseFound = true; s += `。さらに秘密基地（${planetName(S.rebels.base)}）を突き止めた！`; }
       if (Math.random() < 0.07) { a.status = 'wounded'; a.back = S.year + 1; s += '。だが負傷し、一時療養に入った'; }
@@ -130,7 +179,7 @@ const MISSIONS = {
   separatists: { name: '分離主義の扇動', icon: '⚙', avail: (a) => a.id === 'dooku' && !S.flags.warStarted && !S.flags.empire,
     run(a, m) { const k = Math.round(7 * m); S.separatists = Math.min(100, S.separatists + k); return `${dn(a)}は不満を抱く星系を分離主義に糾合した（分離主義 +${k}）`; } },
   war: { name: '前線の指揮', icon: '🎖', avail: () => S.flags.warStarted && !S.flags.warEnded,
-    run(a, m) { const k = Math.round((a.s.command / 14 + R(0, 3)) * m); S.separatists = Math.max(0, S.separatists - k); add('support', 1); return `${dn(a)}は前線で分離主義勢力を打ち破った（分離主義 -${k} / 支持 +1）`; } },
+    run(a, m) { const k = Math.round((a.s.command / 14 + R(0, 3)) * m); S.separatists = Math.max(0, S.separatists - k); add('support', 1); gainMerit(a, 1 + Math.floor(k / 4)); return `${dn(a)}は前線で分離主義勢力を打ち破った（分離主義 -${k} / 支持 +1）`; } },
   conquer: { name: '星系制圧', icon: '🪐', avail: () => true,
     run(a, m) { const p = lowestControl(); const k = Math.round((6 + a.s.command / 8) * m); p.control = Math.min(100, p.control + k); add('fear', 2); return `${dn(a)}は${p.name}を支配下に置いた（${p.name}の支配 +${k}）`; } },
   intel: { name: '諜報活動', icon: '👁', avail: () => true,
@@ -290,6 +339,25 @@ const EVENTS = [
       S.doctrine = keys[i];
       return `国家方針は「${DOCTRINES[S.doctrine].name}」と定められた。`;
     } }] },
+
+  { id: 'sith_public', once: true, prio: 93, cond: () => S.flags.empire && siths().length, ...SEC, title: 'シス、表舞台へ',
+    text: () => `帝国の樹立により、シスはもはや影に潜む必要はございません。<br>これより弟子と手駒は<b>帝国の階級</b>を帯びて表で働き、役職に就くことも、護衛や直属部隊を持つこともできます。<br><br>弟子<b>${apprentice() ? dn(apprentice()) : '（不在）'}</b>にはいかなる位をお与えになりますか？`,
+    choices: () => { const ap = apprentice(); if (!ap) return [{ label: '「よかろう」', run: () => null }]; return [
+      { label: `「${RANKS.empire[6]}」──皇帝に次ぐ地位を`, desc: '直属部隊を持て、提督たちも逆らえない。忠誠 +10 / 野心 +5', run: () => { setRank(ap, 6); ap.loyalty += 10; ap.ambition += 5; return `${dn(ap)}は${RANKS.empire[6]}となった。帝国の誰も、もはや彼に異を唱えることはできない。`; } },
+      { label: `「${RANKS.empire[5]}」に留める`, desc: '野心を抑える', run: () => { setRank(ap, Math.max(ap.rank, 5)); return `${dn(ap)}は${RANKS.empire[5]}の位を得た。`; } },
+      { label: '位は与えぬ。功で示せ', desc: '忠誠 -5', run: () => { ap.loyalty -= 5; return `${dn(ap)}は黙して頭を垂れた。`; } },
+    ]; } },
+
+  { id: 'exegol_ready', once: true, prio: 88, cond: () => S.exegol && S.exegol.progress >= 100, portrait: 'sith', speaker: 'シス・エターナル', title: '不死の器',
+    text: '「我らが主よ。エグゼゴルにて、御身の魂を受け入れる器──クローンの肉体が完成いたしました」<br><br>陛下がいかなる形で斃れようとも、魂はこの器へと移り、再び立ち上がるでしょう（一度だけ）。',
+    choices: [{ label: '「死など、余にとっては通過点にすぎぬ」', run: () => '不死への備えは整った。' }] },
+
+  { id: 'final_order', once: true, prio: 80, cond: () => S.flags.reborn && S.year >= S.rebornYear + 3 && S.exegol && S.exegol.started, portrait: 'sith', speaker: 'シス・エターナル', title: 'ファイナル・オーダー',
+    text: 'エグゼゴルの地下で、惑星破壊砲を備えたスター・デストロイヤーの大艦隊が完成いたしました。陛下のご命令ひとつで、銀河中へ放たれます。',
+    choices: [
+      { label: '「銀河に知らしめよ。皇帝は還った」', desc: '軍事力 +40 / 恐怖 +25 / 反乱勢力 -20 / 支持 -10', run: () => { S.flags.finalOrder = true; if (S.rebels.active) S.rebels.strength = Math.max(0, S.rebels.strength - 20); return fx({ military: 40, fear: 25, support: -10 }, 'ファイナル・オーダー艦隊が銀河の空を覆った。'); } },
+      { label: '「まだだ。影から操る」', desc: '諜報 +15', run: () => fx({ intel: 15 }) },
+    ] },
 
   { id: 'rebel_alliance', once: true, prio: 70, cond: () => S.flags.empire && S.year >= S.flags.empireYear + (S.flags.empireRoute === 'legal' ? 3 : 2), portrait: 'rebel', speaker: '帝国保安局', title: '反乱同盟の結成',
     text: '元老院議員の一部が秘密裏に結託し、「反乱同盟」を結成したとの報告です。彼らは辺境で兵と艦を集めております。<br><br><b>反乱勢力が100に達すれば帝国は崩壊します。</b>',
