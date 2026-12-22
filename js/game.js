@@ -821,6 +821,10 @@ function imperialPolicies(rep) {
   if (S.flags.wookieeLabor) { add('credits', 10); if (S.flags.ds === 1) S.ds.progress = Math.min(100, S.ds.progress + 3); if (S.flags.ds2 === 1) S.ds2.progress = Math.min(100, S.ds2.progress + 3); out.push('ウーキーの奴隷労働：クレジット +10・建造 +3%'); }
   if (S.flags.kyberMining && S.flags.ds === 1) { S.ds.progress = Math.min(100, S.ds.progress + 3); out.push('ジェダのカイバー：建造 +3%'); }
   if (S.flags.pora) { add('credits', 10); S.rebels.anger += 2; out.push('PORA：囚人労働 +10・反乱の怒り +2'); }
+  if (S.flags.chainCodes) { add('credits', 8); add('intel', 2); out.push('チェーンコード：クレジット +8・諜報 +2'); }
+  if (S.flags.ilumMining && S.flags.ds === 1) { S.ds.progress = Math.min(100, S.ds.progress + 3); out.push('イラムのカイバー：建造 +3%'); }
+  if (S.flags.tarkinDoctrine) { add('fear', 2); S.rebels.anger += 1; out.push('ターキン・ドクトリン：恐怖 +2'); }
+  if (S.flags.huttPact) { add('credits', 6); out.push('ハットとの協定：クレジット +6'); }
   if (S.flags.rulingCouncil) { add('support', 1); add('intel', 2); out.push('統治評議会：支持 +1・諜報 +2'); }
   if (out.length) rep.push('【帝国の政策】' + out.join('／'));
 }
