@@ -7,6 +7,9 @@ const PLANETS = [
   { id: 'coruscant', name: 'コルサント', x: 470, y: 300, control: 70, theme: 'coruscant', note: '銀河の首都。元老院と皇宮を擁する。' },
   { id: 'alderaan', name: 'オルデラン', x: 395, y: 210, control: 55, theme: 'naboo', note: '平和を愛するコア惑星。ベイル・オーガナ議員の故郷。' },
   { id: 'naboo', name: 'ナブー', x: 560, y: 500, control: 50, theme: 'naboo', note: '陛下の故郷。静養すれば健康が回復する。' },
+  { id: 'lothal', name: 'ロザル', x: 720, y: 455, control: 45, theme: 'forest', note: 'アウター・リムの草原惑星。帝国の工業化が進む。' },
+  { id: 'jedha', name: 'ジェダ', x: 250, y: 340, control: 35, theme: 'desert', note: '聖都を擁する月。カイバー・クリスタルの産地。' },
+  { id: 'scarif', name: 'スカリフ', x: 640, y: 560, control: 80, theme: 'naboo', note: '帝国の機密データ保管庫がある熱帯の惑星。' },
   { id: 'kashyyyk', name: 'キャッシーク', x: 330, y: 520, control: 25, theme: 'forest', note: 'ウーキーの森林惑星。' },
   { id: 'kessel', name: 'ケッセル', x: 190, y: 330, control: 20, theme: 'desert', note: 'スパイス鉱山。クレジットの宝庫。' },
   { id: 'hoth', name: 'ホス', x: 260, y: 130, control: 5, theme: 'ice', note: '辺境の氷の惑星。' },
@@ -70,6 +73,25 @@ const PEOPLE = {
     appear: () => S.flags.warStarted, bio: 'クワット造船所の主任技師。艦の設計に生涯を捧げる。' },
   nyra: { rank: 3, name: 'ナイラ・ケステル', kind: 'official', portrait: 'officer', s: { force: 0, command: 58, politics: 70, intrigue: 55, tech: 30 }, loyalty: 60, ambition: 62,
     appear: () => S.flags.empire, bio: '辺境星系の総督。統治の手腕と野心を併せ持つ。' },
+  /* ── 帝国時代の人物（正史） ── */
+  kallus: { rank: 3, name: 'アレクサンドル・カラス', kind: 'official', portrait: 'officer', s: { force: 0, command: 62, politics: 35, intrigue: 74, tech: 40 }, loyalty: 72, ambition: 45,
+    appear: () => S.flags.empire && S.year >= S.flags.empireYear + 3, bio: '帝国保安局（ISB）のエージェント。反乱分子の追跡に執念を燃やす。' },
+  galen: { rank: 2, name: 'ゲイレン・アーソ', kind: 'official', portrait: 'officer2', s: { force: 0, command: 15, politics: 20, intrigue: 40, tech: 96 }, loyalty: 25, ambition: 10,
+    eventOnly: true, bio: 'カイバー・クリスタル研究の第一人者。家族を人質に取られ、デス・スターの主任科学者にされた。' },
+  pryce: { rank: 3, name: 'アリンダ・プライス', kind: 'official', portrait: 'officer2', s: { force: 0, command: 45, politics: 74, intrigue: 72, tech: 30 }, loyalty: 66, ambition: 78,
+    appear: () => S.flags.empire && S.year >= S.flags.empireYear + 8, bio: 'ロザル総督。野心家で、出世のためなら手段を選ばない。' },
+  motti: { rank: 4, name: 'コナン・アントニオ・モッティ', kind: 'official', portrait: 'officer', s: { force: 0, command: 64, politics: 40, intrigue: 40, tech: 45 }, loyalty: 60, ambition: 70,
+    appear: () => S.flags.ds >= 1, bio: 'デス・スターの指揮官の一人。巨大兵器の力を信奉する傲岸な提督。' },
+  rax: { rank: 3, name: 'ガリアス・ラックス', kind: 'official', portrait: 'officer2', s: { force: 0, command: 70, politics: 60, intrigue: 86, tech: 50 }, loyalty: 82, ambition: 88,
+    appear: () => S.flags.empire && S.year >= S.flags.empireYear + 12, bio: 'ジャクー出身。陛下が密かに目をかける男。コンティンジェンシー計画を託すに足る冷酷さを持つ。' },
+  veers: { rank: 3, name: 'マクシミリアン・ヴィアーズ', kind: 'official', portrait: 'officer', s: { force: 0, command: 78, politics: 30, intrigue: 35, tech: 55 }, loyalty: 84, ambition: 35,
+    appear: () => S.flags.empire && S.year >= S.flags.empireYear + 14, bio: '地上軍の将軍。AT-ATを駆る機甲戦の名手。' },
+  sloane: { rank: 3, name: 'レイ・スローン', kind: 'official', portrait: 'officer', s: { force: 0, command: 80, politics: 55, intrigue: 50, tech: 45 }, loyalty: 80, ambition: 50,
+    appear: () => S.flags.empire && S.year >= S.flags.empireYear + 15, bio: 'スター・デストロイヤーの艦長。冷静で有能な、帝国の次代を担う士官。' },
+  ozzel: { rank: 4, name: 'ケンダル・オゼル', kind: 'official', portrait: 'officer', s: { force: 0, command: 42, politics: 45, intrigue: 25, tech: 30 }, loyalty: 82, ambition: 40,
+    appear: () => S.flags.empire && S.year >= S.flags.empireYear + 16, bio: '艦隊提督。忠実だが鈍重。' },
+  reva: { rank: 2, name: '第三の姉妹リーヴァ', darth: '第三の姉妹リーヴァ', kind: 'force', portrait: 'sith', s: { force: 74, command: 45, politics: 20, intrigue: 72, tech: 30 }, loyalty: 45, ambition: 80, susc: 0.9,
+    appear: () => S.flags.inquisitors && S.flags.empire && S.year >= S.flags.empireYear + 8, bio: 'オーダー66の生き残りの若者が尋問官になった。大尋問官の座を狙い、ベイダーへの復讐を胸に秘める。' },
   amedda: { rank: 4, name: 'マス・アメダ', kind: 'official', portrait: 'amedda', s: { force: 0, command: 20, politics: 78, intrigue: 55, tech: 20 }, loyalty: 82, ambition: 30,
     appear: () => true, bio: '元老院の重鎮。陛下の忠実な代弁者。' },
   pestage: { rank: 4, name: 'サテ・ペステージ', kind: 'official', portrait: 'officer2', s: { force: 0, command: 25, politics: 82, intrigue: 74, tech: 20 }, loyalty: 58, ambition: 72,
@@ -141,6 +163,7 @@ const DEPT_PURPOSES = {
   research: { cat: '技術', name: '兵器研究', st: 'tech', desc: 'TIE・新兵器の研究（軍事力・練度）', run: m => { const k = Math.round(m * 2) + 1; add('military', k); S.quality = Math.min(60, (S.quality || 0) + 1); return `軍事力 +${k}・練度 +1`; } },
   darkside: { cat: 'シス', name: '暗黒面の研究', st: 'force', desc: 'シスの秘儀を探る（暗黒面）', run: m => { const k = Math.round(m * 2) + 1; add('darkside', k); return `暗黒面 +${k}`; } },
   eternal: { cat: 'シス', name: 'シス・エターナルの支援', st: 'force', desc: 'エグゼゴルの器づくりを早める', run: m => { if (!S.exegol.started || S.exegol.progress >= 100) { add('darkside', 1); return '支援すべき計画がない（暗黒面 +1）'; } const k = Math.round(m * 5) + 2; S.exegol.progress = Math.min(100, S.exegol.progress + k); return `不死の器 +${k}%`; } },
+  prison: { cat: '統治', name: '帝国刑務所の強制労働', st: 'intrigue', desc: 'ナーキーナ5のような刑務所で囚人を働かせる（クレジット・反乱の怒り↑）', run: m => { const k = Math.round(m * 12) + 4; add('credits', k); S.rebels.anger += 2; if (S.flags.ds === 1) S.ds.progress = Math.min(100, S.ds.progress + 1); return `囚人労働 +${k}・反乱の怒り +2`; } },
   fear: { cat: '統治', name: '恐怖による統治', st: 'intrigue', desc: '恐怖で星系を縛る（恐怖↑・支持↓）', run: m => { const k = Math.round(m * 3) + 1; add('fear', k); add('support', -1); return `恐怖 +${k}・支持 -1`; } },
 };
 const DEPT_PRESETS = [
@@ -153,6 +176,7 @@ const DEPT_PRESETS = [
   { name: '帝国宣伝局（コンプノア）', purposes: ['propaganda'] },
   { name: '帝国財務院', purposes: ['tax', 'trade'] },
   { name: '帝国資源開発局', purposes: ['mining', 'industry'] },
+  { name: '帝国刑務局', purposes: ['prison', 'informants'] },
   { name: '帝国艦艇設計局', purposes: ['design_sd', 'design_fighter'] },
   { name: '特務設計班（旗艦）', purposes: ['design_ssd', 'design_shuttle'] },
   { name: '先端兵器研究部', purposes: ['superweapon', 'research'] },
@@ -187,19 +211,19 @@ function jediStrikeEvent() {
         { label: 'フォースの稲妻で討ち果たす', desc: '稲妻ミニゲーム＋暗黒面＋近衛兵の力', run: async () => {
           const ls = await MG.lightning({ foe: name, portrait: m && m.id === 'yoda' ? 'yoda' : 'jedi', title: 'ジェダイの刺客を迎え撃つ' });
           const E = S.res.darkside + S.res.health / 4 + guardPower('emperor') / 12 + (ls - 0.5) * 60 + R(0, 40), A = pow + R(0, 40);
-          if (E >= A + 15 && m) { m.alive = false; add('fear', 4); add('exposure', 10); guardLoss('emperor', 1); return `${name}は稲妻に倒れた。亡骸は闇に消えたが、評議会は姿を消したマスターを捜し始めた（疑念 +10）。`; }
-          if (E >= A) { add('exposure', 6); guardLoss('emperor', 1); return `${name}は深手を負って退いた。証拠は残らなかったが、疑いは深まった（疑念 +6）。`; }
-          hurt(35); add('exposure', 12); guardLoss('emperor', 2); return `激闘の末、${name}は去った。陛下は深手を負った（健康 -35・疑念 +12）。`;
+          if (E >= A + 15 && m) { m.alive = false; add('fear', 4); add('exposure', 4); guardLoss('emperor', 1); return `${name}は稲妻に倒れた。亡骸は闇に消えたが、評議会は姿を消したマスターを捜し始めた（疑念 +4）。`; }
+          if (E >= A) { add('exposure', 2); guardLoss('emperor', 1); return `${name}は深手を負って退いた。証拠は残らなかった（疑念 +2）。`; }
+          hurt(35); add('exposure', 8); guardLoss('emperor', 2); return `激闘の末、${name}は去った。陛下は深手を負った（健康 -35・疑念 +8）。`;
         } },
         { label: '善良な議員を演じ、言いくるめる', desc: `政略と諜報で疑いを逸らす（成功すれば疑念 -15）`, run: () => {
           const p = clampP(0.25 + S.res.intel / 250 + (holder('vice') ? holder('vice').s.politics / 400 : 0) - (S.res.exposure - 60) / 200);
           if (Math.random() < p) { add('exposure', -15); return `「……杞憂であったか」${name}は去った（成功率 ${Math.round(p * 100)}%・疑念 -15）。`; }
-          hurt(25); add('exposure', 10); return `見抜かれた！ 斬りかかられ、近衛兵が割って入る間に陛下は傷を負った（成功率 ${Math.round(p * 100)}%・健康 -25・疑念 +10）。`;
+          hurt(25); add('exposure', 6); return `見抜かれた！ 斬りかかられ、近衛兵が割って入る間に陛下は傷を負った（成功率 ${Math.round(p * 100)}%・健康 -25・疑念 +6）。`;
         } },
       ];
       const ap = apprentice();
       if (ap && ap.status === 'active') c.push({ label: `${dn(ap)}を呼び、迎え撃たせる`, desc: `武勇 ${ap.s.force} 対 ${pow}`, run: () => {
-        if (ap.s.force + R(0, 40) >= pow + R(0, 30)) { if (m) m.alive = false; add('exposure', 8); return `${dn(ap)}が${name}を討ち取った（疑念 +8）。`; }
+        if (ap.s.force + R(0, 40) >= pow + R(0, 30)) { if (m) m.alive = false; add('exposure', 4); return `${dn(ap)}が${name}を討ち取った（疑念 +4）。`; }
         if (guardsOf(ap.id).length) { const n = guardLoss(ap.id, 1); ap.status = 'wounded'; ap.back = S.year + 1; add('exposure', 8); return `${dn(ap)}は敗れたが、護衛の${n}が身代わりとなった。${name}は去った（疑念 +8）。`; }
         kill(ap); add('exposure', 8); return `✝ ${dn(ap)}は${name}に斬られた……（疑念 +8）。`;
       } });
@@ -227,6 +251,15 @@ const CANON = [
   { y: -19, t: 'ベイダーに帝国の高位を与え、皇帝の執行者とする', ok: () => { const v = P('anakin'); return v.role && v.rank >= RANKS.TOP; } },
   { y: -18, t: '尋問官を組織し、ジェダイの生き残りを狩る', ok: () => S.flags.inquisitors },
   { y: -18, t: 'ロイヤル・ガードに身辺を守らせる', ok: () => S.flags.empire && guardsOf('emperor').length >= 6 },
+  { y: -19, t: 'クローン兵をストームトルーパー（徴兵）に置き換え、帝国アカデミーを開く', ok: () => S.flags.conscription },
+  { y: -19, t: 'キャッシークを占領し、ウーキーを奴隷労働に就かせる', ok: () => S.flags.wookieeLabor },
+  { y: -14, t: '尋問官にオーダー66の生き残り（カル・ケスティスら）を追わせる', ok: () => S.seen.jedi_survivors },
+  { y: -5, t: 'アルダーニの強奪を受け、公共秩序反抗法（PORA）を施行', ok: () => S.flags.pora },
+  { y: -3, t: 'ゴーマンの虐殺。モン・モスマが離反し、反乱同盟が結成される', ok: () => S.flags.ghorman },
+  { y: -1, t: 'スローンにロザルでTIEディフェンダーを開発させる', ok: () => S.ships && S.ships.designs.some(d => d.name.includes('ディフェンダー')) },
+  { y: 0, t: 'ジェダを占領しカイバー・クリスタルを採掘', ok: () => S.flags.kyberMining },
+  { y: 0, t: 'ゲイレン・アーソに主砲を造らせる（彼は排熱口に弱点を仕込んだ）', ok: () => S.flags.galenSabotage },
+  { y: 0, t: 'スカリフの戦い──設計図は反乱軍に奪われる', ok: () => S.flags.plansStolen },
   { y: -15, t: 'ターキンとクレニックにデス・スターを造らせる', ok: () => S.flags.ds >= 1 },
   { y: -10, t: '密かにエグゼゴルで「シス・エターナル」を育て、不死の器を準備', ok: () => S.exegol && S.exegol.started },
   { y: 0, t: '帝国元老院を解散し、地方総督に直接支配させる', ok: () => S.flags.senateDissolved },
@@ -494,6 +527,70 @@ const EVENTS = [
       ];
     } },
 
+  /* ====== 帝国時代の出来事（正史をもとに） ====== */
+  { id: 'stormtrooper_corps', once: true, prio: 70, cond: () => S.flags.empire && S.year >= S.flags.empireYear + 1, portrait: 'clone', speaker: '帝国軍最高司令部', title: 'クローンからストームトルーパーへ',
+    text: 'クローン兵は急速に老い、カミーノの製造は高くつきます。史実の帝国は人間の志願兵・徴集兵による<b>ストームトルーパー</b>へ移行し、帝国アカデミーで士官を育てました。いかがなさいますか？',
+    choices: [
+      { label: '徴兵制とアカデミーで人間の兵を育てる', desc: '支持 -3 / 毎年 軍事力 +2・兵の練度 +1（反乱の怒り +1）', run: () => { S.flags.conscription = true; return fx({ support: -3 }, '帝国アカデミーが各地に開かれ、若者たちが白い鎧をまとった。'); } },
+      { label: 'カミーノでクローン製造を続ける', desc: 'クレジット -60 / 軍事力 +10 / 練度 +6', run: () => { S.quality = Math.min(60, (S.quality || 0) + 6); return fx({ credits: -60, military: 10 }, 'カミーノの培養槽は動き続ける。'); } },
+    ] },
+  { id: 'kashyyyk_enslave', once: true, prio: 65, cond: () => S.flags.empire && S.year >= S.flags.empireYear + 1 && planet('kashyyyk') && !planet('kashyyyk').destroyed, portrait: 'officer', speaker: 'ターキン総督府', title: 'キャッシークの占領',
+    text: 'ウーキーはクローン戦争でジェダイと共に戦いました。史実の帝国はキャッシークを占領し、ウーキーを<b>奴隷労働</b>に駆り立てて大事業に用いました。',
+    choices: [
+      { label: 'ウーキーを奴隷労働に就かせる', desc: 'キャッシークの支配 +25 / ウーキーとの関係 -40 / 毎年クレジット +10・超兵器の建造が速まる', run: () => { S.flags.wookieeLabor = true; planet('kashyyyk').control = Math.min(100, planet('kashyyyk').control + 25); rel('wookiee', -40); S.rebels.anger += 6; return fx({ fear: 6 }, 'キャッシークは帝国の労働収容所と化した。'); } },
+      { label: '自治を認め、監視だけ置く', desc: 'ウーキーとの関係 +10', run: () => { rel('wookiee', 10); return 'ウーキーは静かに森へ戻った。'; } },
+    ] },
+  { id: 'jedi_survivors', once: true, prio: 60, cond: () => S.flags.order66 && S.year >= (S.flags.o66Year || S.year) + 2, portrait: 'jedi', speaker: '大尋問官', title: 'オーダー66の生き残り',
+    text: '「陛下、粛清を逃れたジェダイがおります。<b>カル・ケスティス</b>（元パダワン）、<b>ケイナン・ジャラス</b>、そして元ジェダイの<b>アソーカ・タノ</b>。いずれも潜伏しております」<br><br>諜報が高まれば潜伏先が判明し、弟子や尋問官に狩らせることができます。',
+    choices: [{ label: '「一人残らず狩り出せ」', desc: '諜報 +5', run: () => fx({ intel: 5 }) }, { label: '「尋問官部隊を増やせ」', desc: 'クレジット -40 / 尋問官 +3', cond: () => S.res.credits >= 40, run: () => { S.inqCorps += 3; return fx({ credits: -40 }, '尋問官部隊が増強された。'); } }] },
+  { id: 'ruling_council', once: true, prio: 55, cond: () => S.flags.empire && S.year >= S.flags.empireYear + 2, ...SEC, title: '帝国統治評議会',
+    text: '日々の行政を担う<b>帝国統治評議会</b>（マス・アメダ、サテ・ペステージら側近による合議体）を設けますか？ 史実でも陛下の側近たちが帝国を回していました。',
+    choices: [
+      { label: '設ける', desc: '毎年 支持 +1・諜報 +2／重臣の野心 +5', run: () => { S.flags.rulingCouncil = true; officials().forEach(o => o.ambition = clamp100(o.ambition + 5)); return '統治評議会が開かれた。陛下はより大きな事に専念できる。'; } },
+      { label: '不要だ。すべて余が決める', desc: '恐怖 +3', run: () => fx({ fear: 3 }) },
+    ] },
+  { id: 'galen_erso', once: true, prio: 68, cond: () => S.flags.ds === 1, portrait: 'krennic', speaker: 'オーソン・クレニック', title: 'ゲイレン・アーソ',
+    text: '「陛下、デス・スターの主砲にはカイバー・クリスタルの研究が不可欠です。第一人者<b>ゲイレン・アーソ</b>は惑星ラ・ムーに隠棲しておりますが……家族を押さえれば従うでしょう」',
+    choices: [
+      { label: '家族を人質に取り、連れ戻せ', desc: 'デス・スター建造 +15%。ゲイレン（技術96）が手に入る──だが心は帝国にない', run: () => { const g = P('galen'); g.status = 'active'; g.role = 'official'; S.flags.galenSabotage = true; S.ds.progress = Math.min(100, S.ds.progress + 15); return 'ゲイレン・アーソはエアドゥに連れ戻された。彼は黙って研究に戻った……。'; } },
+      { label: '放っておけ。帝国の技術者で足りる', run: () => '建造は帝国の技術者たちで進められる。' },
+    ] },
+  { id: 'jedha_kyber', once: true, prio: 62, cond: () => S.flags.ds === 1 && planet('jedha') && !planet('jedha').destroyed, portrait: 'krennic', speaker: '兵器開発局', title: 'ジェダのカイバー・クリスタル',
+    text: '主砲の要となるカイバー・クリスタルは、聖地<b>ジェダ</b>に眠っています。史実の帝国は聖都を占領し、クリスタルを根こそぎ運び出しました。',
+    choices: [
+      { label: '聖都を占領して採掘する', desc: '建造 +10% / ジェダの支配 +30 / 反乱の怒り +8（ソウ・ゲレラのパルチザンが現れる）', run: () => { S.flags.kyberMining = true; S.ds.progress = Math.min(100, S.ds.progress + 10); planet('jedha').control = Math.min(100, planet('jedha').control + 30); S.rebels.anger += 8; return fx({ fear: 3 }, 'スター・デストロイヤーが聖都の上空に浮かんだ。'); } },
+      { label: '商人から買い付ける', desc: 'クレジット -100 / 建造 +5%', cond: () => S.res.credits >= 100, run: () => { S.ds.progress = Math.min(100, S.ds.progress + 5); return fx({ credits: -100 }); } },
+    ] },
+  { id: 'saw_partisans', cond: () => S.flags.kyberMining && planet('jedha') && !planet('jedha').destroyed, portrait: 'rebel', speaker: '帝国保安局', title: 'ソウ・ゲレラのパルチザン',
+    text: '過激派ソウ・ゲレラのパルチザンが、ジェダでカイバー輸送隊を襲撃しました。',
+    choices: [
+      { label: '地上軍で掃討する', desc: '軍事力 -3 / ジェダの支配 +10', run: () => { planet('jedha').control = Math.min(100, planet('jedha').control + 10); return fx({ military: -3 }, 'パルチザンは岩山へ逃げ込んだ。'); } },
+      { label: '捨て置く', desc: 'ジェダの支配 -10 / 建造 -3%', run: () => { planet('jedha').control = Math.max(0, planet('jedha').control - 10); if (S.flags.ds === 1) S.ds.progress -= 3; return '輸送隊の損害は続く。'; } },
+    ] },
+  { id: 'aldhani_heist', once: true, prio: 58, cond: () => S.flags.empire && S.year >= S.flags.empireYear + 12 && !S.rebels.crushed, portrait: 'officer', speaker: '帝国保安局（ISB）', title: 'アルダーニの強奪',
+    text: '帝国軍の一個師団の給与が、アルダーニの駐屯地から反乱分子に強奪されました（クレジット -60）。ISBは<b>公共秩序反抗法（PORA）</b>の施行を進言しています。',
+    choices: [
+      { label: 'PORAを施行し、締め付ける', desc: '恐怖 +12 / 反乱の怒り +12 / 刑期の延長で毎年 囚人労働クレジット +10（史実ではかえって反乱を育てた）', run: () => { add('credits', -60); S.flags.pora = true; S.rebels.anger += 12; return fx({ fear: 12 }, 'PORAにより、些細な罪でも長い懲役が科されるようになった。'); } },
+      { label: 'ISBに犯人を追わせる', desc: '諜報 +8 / 反乱勢力 -4', run: () => { add('credits', -60); if (S.rebels.active) S.rebels.strength = Math.max(0, S.rebels.strength - 4); return fx({ intel: 8 }, 'ISBは犯人の足取りを追い始めた。'); } },
+    ] },
+  { id: 'ghorman', once: true, prio: 57, cond: () => S.flags.empire && S.year >= S.flags.empireYear + 15 && !S.rebels.crushed, portrait: 'officer', speaker: '帝国保安局（ISB）', title: 'ゴーマンの抗議',
+    text: '惑星ゴーマンで、帝国の資源接収に抗議する民衆が広場を埋め尽くしています。',
+    choices: [
+      { label: '発砲を許可する（ゴーマンの虐殺）', desc: '恐怖 +10 / 支持 -10 / モン・モスマが元老院で陛下を糾弾し、反乱が一気に広がる', run: () => { S.flags.ghorman = true; S.rebels.anger += 25; if (S.rebels.active) S.rebels.strength = Math.min(95, S.rebels.strength + 8); return fx({ fear: 10, support: -10 }, '広場は血に染まった。<br>翌日、モン・モスマ議員が元老院で「真実」を叫び、姿を消した。'); } },
+      { label: '要求を一部のむ', desc: 'クレジット -40 / 支持 +3', run: () => fx({ credits: -40, support: 3 }, '抗議は収まった。') },
+    ] },
+  { id: 'tie_defender', once: true, prio: 56, cond: () => act('thrawn') && act('thrawn').role === 'official' && S.flags.empire && S.year >= S.flags.empireYear + 14 && bestDesign('fighter'), portrait: 'thrawn', speaker: 'スローン', title: 'TIEディフェンダー計画',
+    text: '「陛下。ロザルの工場で、シールドとハイパードライブを備えた新型戦闘機<b>TIEディフェンダー</b>を開発したいと存じます。クレニック長官のデス・スターと予算を争うことになりますが」',
+    choices: [
+      { label: '承認する', desc: 'クレジット -120 / 新型スターファイター「TIEディフェンダー Mk.Ⅰ」', cond: () => S.res.credits >= 120, run: () => { add('credits', -120); const d = addDesign({ cat: 'fighter', name: 'TIEディフェンダー Mk.Ⅰ', atk: 46, def: 32, spd: 96, cost: 14, months: 3 }); S.newDesigns.push(d.id); P('thrawn').loyalty += 5; return 'ロザルの工場で、TIEディフェンダーの量産準備が始まった。'; } },
+      { label: '却下する。デス・スターを優先せよ', desc: '建造 +5%', run: () => { if (S.flags.ds === 1) S.ds.progress = Math.min(100, S.ds.progress + 5); return 'スローンは静かに頭を下げた。'; } },
+    ] },
+  { id: 'scarif', once: true, prio: 85, cond: () => S.flags.ds === 1 && S.ds.progress >= 80 && S.rebels.active && !S.rebels.crushed && planet('scarif') && !planet('scarif').destroyed, portrait: 'krennic', speaker: 'スカリフ守備隊', title: 'スカリフの戦い',
+    text: '反乱軍の決死隊がスカリフの機密データ保管庫に侵入！ <b>デス・スターの設計図</b>を盗み出そうとしています。反乱軍艦隊もシールド・ゲートに迫っています。',
+    choices: [
+      { label: '艦隊で迎え撃つ', desc: '艦隊戦力と軍事力で勝負', run: () => { const p = clampP(0.35 + (fleetPower() + S.res.military) / 600 - S.rebels.strength / 300); if (Math.random() < p) { S.flags.plansSafe = true; S.rebels.strength = Math.max(0, S.rebels.strength - 10); return fx({ fear: 4 }, `決死隊は全滅し、設計図は守られた（成功率 ${Math.round(p * 100)}%・反乱勢力 -10）。`); } S.flags.plansStolen = true; return `設計図は反乱軍の手に渡った（成功率 ${Math.round(p * 100)}%）……。`; } },
+      { label: 'デス・スターで保管庫ごと焼き払う', desc: 'スカリフ消滅。設計図が送信される前に間に合うか（50%）', run: () => { const pl = planet('scarif'); pl.destroyed = true; add('fear', 8); if (Math.random() < 0.5) { S.flags.plansSafe = true; return 'スカリフは閃光に包まれた。設計図も灰と消えた。'; } S.flags.plansStolen = true; return 'スカリフは消えた──だが設計図は直前に送信されていた。'; } },
+    ] },
   { id: 'empire_org', once: true, prio: 96, cond: () => S.flags.empire, ...SEC, title: '帝国の組織',
     text: '帝国は樹立されました。ですが、まだ器にすぎません。<br>艦隊、保安局、宣伝、財務──どのような部署を置き、誰を長官に任じ、何百万の人員を動かすか。<br><b>陛下ご自身が組織を設計なさいませ。</b>最初の3つの部署は勅命・クレジットなしで創設できます。<br><br>（「組織」タブで、名称・長官と補佐・人員の規模・目的を選びます）',
     choices: [{ label: '「余の帝国を、余の手で形づくる」', desc: '組織タブを開く', run: () => { UI.goTab('org'); return '組織の設計に取りかかる。'; } }, { label: '「後でよい」', run: () => '組織の設計は後回しにした（いつでも「組織」タブから）。' }] },
@@ -517,7 +614,7 @@ const EVENTS = [
     text: 'ジェダイ評議会は帝国の樹立を「共和国への反逆」と断じ、陛下への服従を拒んでおります。<br>彼らが健在である限り、疑念は消えず、いずれ陛下に刃を向けるでしょう。<br><br>「ジェダイ粛清令（オーダー66）」の発令をご検討ください。',
     choices: [{ label: '「愚か者どもめ」', run: () => fx({ exposure: 15 }) }] },
 
-  { id: 'ds_plans', once: true, prio: 60, cond: () => S.flags.ds === 1 && S.ds.progress >= 50, portrait: 'krennic', speaker: '兵器開発局', title: '設計上の小さな懸念',
+  { id: 'ds_plans', once: true, prio: 60, cond: () => S.flags.ds === 1 && S.ds.progress >= 50 && !S.flags.galenSabotage, portrait: 'krennic', speaker: '兵器開発局', title: '設計上の小さな懸念',
     text: '陛下、デス・スターの設計に関して一点ご報告が。排熱口の一つが反応炉に直結しております。ただ、幅わずか2メートル──戦闘機で狙えるような代物ではございません。',
     choices: [
       { label: '「塞げ。余は小さな穴も許さぬ」', desc: 'クレジット -80 / 建造 -10%', run: () => { S.flags.exhaustFixed = true; S.ds.progress -= 10; return fx({ credits: -80 }, '排熱口には防護シールドが追加された。'); } },
@@ -528,7 +625,7 @@ const EVENTS = [
     text: '「陛下、究極兵器デス・スターは完全に稼働いたしました。いかなる星系も、もはや帝国に逆らうことはできますまい」',
     choices: [{ label: '「見事だ」', run: () => { S.flags.ds = 2; S.flags.dsYear = S.year; return fx({ fear: 15, military: 20 }, 'デス・スターが完成した！「惑星破壊」の勅命が可能となった。'); } }] },
 
-  { id: 'yavin_attack', once: true, prio: 80, cond: () => S.flags.ds === 2 && S.rebels.active && !S.rebels.crushed && (S.flags.planetKilled || S.year >= S.flags.dsYear + 2), portrait: 'tarkin', speaker: 'デス・スター司令部', title: 'ヤヴィンの戦い',
+  { id: 'yavin_attack', once: true, prio: 80, cond: () => S.flags.ds === 2 && !S.flags.plansSafe && S.rebels.active && !S.rebels.crushed && (S.flags.planetKilled || S.year >= S.flags.dsYear + 2), portrait: 'tarkin', speaker: 'デス・スター司令部', title: 'ヤヴィンの戦い',
     text: '反乱軍が盗み出した設計図を元に、小型戦闘機の部隊でデス・スターに攻撃を仕掛けてきました！',
     choices: [{ label: '「迎え撃て」', run: async () => {
       S.flags.yavinDone = true;

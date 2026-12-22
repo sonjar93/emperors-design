@@ -506,6 +506,7 @@ async function monthTick() {
       const tt = troopTotal();
       if (tt) { const up = Math.ceil(tt / 8); if (S.res.credits >= up) { S.res.credits -= up; rep.push(`直属部隊${tt}の維持費 -${up}`); } else { S.troops.emperor = Math.max(0, troopsOf('emperor') - 10); rep.push('⚠ 直属部隊の維持費が払えず、兵が離散した'); } }
       shipUpkeep(rep);
+      imperialPolicies(rep);
       appearTick(rep);
       drift(rep);
       if (!/[?&]fast/.test(location.search)) UI.yearFlip(S.year - 1, S.year, S.age);
@@ -555,7 +556,7 @@ async function monthTick() {
       const hostile = S.factions.filter(f => f.rel <= 20).length;
       if (S.flags.empire && hostile >= 4 && S.res.support < 20) { S.over = true; S.cause = 'civilwar'; }
     }
-    shipSeed();
+    shipSeed(); seedSurvivors();
     if (S.flags.order66) for (const p of S.people) if (PEOPLE[p.id] && PEOPLE[p.id].jedi && (p.status === 'candidate' || p.status === 'hidden')) { if (p.status === 'candidate') rep.push(`✝ ジェダイ${p.name}はオーダー66で討たれた`); p.status = 'dead'; }
     if (S.promos && S.promos.length) { rep.push(...S.promos); S.promos = []; }
   }
@@ -575,7 +576,7 @@ async function monthEvents() {
   const evs = [];
   while (S.queue.length && !evs.length) { const q = S.queue.shift(); if (q.type === 'betrayal') { const a = act(q.id); if (a) evs.push(betrayalEvent(a)); } }
   { const se = EVENTS.find(e => e.id === 'snap_election'); if (!evs.length && safeCond(se)) evs.push(se); }
-  if (!evs.length && !S.flags.order66 && S.res.exposure >= 60 && S.res.exposure < 100 && (S.jediStrikeAt || -99) <= S.mabs - 10 && Math.random() < (S.res.exposure - 45) / 300) { S.jediStrikeAt = S.mabs; evs.push(jediStrikeEvent()); }
+  if (!evs.length && !S.flags.order66 && S.res.exposure >= 65 && S.res.exposure < 100 && (S.jediStrikeAt || -99) <= S.mabs - 18 && Math.random() < (S.res.exposure - 55) / 300) { S.jediStrikeAt = S.mabs; evs.push(jediStrikeEvent()); }
   if (!evs.length) { const sc = EVENTS.filter(e => e.once && !S.seen[e.id] && safeCond(e)).sort((a, b) => (b.prio || 0) - (a.prio || 0))[0]; if (sc) evs.push(sc); }
   if (!evs.length && Math.random() < 0.07) {
     const pool = EVENTS.filter(e => !e.once && safeCond(e) && (S.cooldown[e.id] ?? -99) <= S.turn - 4);
@@ -811,6 +812,25 @@ function assignShuttle(owner, id) {
   const d = design(id), used = Object.entries(S.ships.shuttle).filter(([o, x]) => x === id && o !== owner).length;
   if (!d || used >= d.count) return `${d ? d.name : 'シャトル'}の空きがない（発注してください）`;
   S.ships.shuttle[owner] = id; return null;
+}
+
+/* ====== 帝国時代の政策の毎年の効果 ====== */
+function imperialPolicies(rep) {
+  const out = [];
+  if (S.flags.conscription) { add('military', 2); S.quality = Math.min(60, (S.quality || 0) + 1); S.rebels.anger += 1; out.push('徴兵：軍事力 +2・練度 +1'); }
+  if (S.flags.wookieeLabor) { add('credits', 10); if (S.flags.ds === 1) S.ds.progress = Math.min(100, S.ds.progress + 3); if (S.flags.ds2 === 1) S.ds2.progress = Math.min(100, S.ds2.progress + 3); out.push('ウーキーの奴隷労働：クレジット +10・建造 +3%'); }
+  if (S.flags.kyberMining && S.flags.ds === 1) { S.ds.progress = Math.min(100, S.ds.progress + 3); out.push('ジェダのカイバー：建造 +3%'); }
+  if (S.flags.pora) { add('credits', 10); S.rebels.anger += 2; out.push('PORA：囚人労働 +10・反乱の怒り +2'); }
+  if (S.flags.rulingCouncil) { add('support', 1); add('intel', 2); out.push('統治評議会：支持 +1・諜報 +2'); }
+  if (out.length) rep.push('【帝国の政策】' + out.join('／'));
+}
+/* オーダー66を逃れたジェダイ（正史） */
+function seedSurvivors() {
+  if (!S.flags.order66 || S.flags.survivorsSeeded) return;
+  S.flags.survivorsSeeded = true; S.flags.o66Year = S.flags.o66Year || S.year;
+  S.jedi.masters.push({ id: 'cal', name: 'カル・ケスティス', power: 70, alive: true, found: false, loc: 'kashyyyk' },
+    { id: 'kanan', name: 'ケイナン・ジャラス', power: 64, alive: true, found: false, loc: 'lothal' },
+    { id: 'ahsoka', name: 'アソーカ・タノ', power: 82, alive: true, found: false, loc: 'tatooine' });
 }
 
 /* ====== 国債（借金）の返済 ====== */
@@ -1521,6 +1541,7 @@ function load() {
       if (!s.guards) { s.guards = []; s.guardSeq = 0; }
       s.troops = s.troops || { emperor: 0 }; s.captives = s.captives || 0; s.inqCorps = s.inqCorps || 0;
       s.rightHand = s.rightHand || { id: null, goal: 'power' }; s.exegol = s.exegol || { started: false, progress: 0 };
+      for (const pl of PLANETS) if (!s.planets.some(x => x.id === pl.id)) s.planets.push({ ...pl });
       if (!s.ships) { s.ships = { designs: [], queue: [], shuttle: {}, seq: 0, seeded: {} }; s.newDesigns = []; s.debt = 0; s.shipDiscount = 0; s.month = s.month || 1; s.mabs = s.mabs || 0; s.apProg = 0; }
       if (!s.depts) { s.depts = []; s.deptSeq = 0; s.org = { supreme: null, free: s.flags.empire ? 3 : 0 }; s.isd = 0; s.quality = 0; s.newEmperor = null; }
       s.people.forEach(p => { if (p.rank == null) { p.rank = (PEOPLE[p.id] && PEOPLE[p.id].rank) || 1; p.merit = 0; } });
