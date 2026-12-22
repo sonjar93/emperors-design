@@ -68,7 +68,9 @@ const NEW_SITH = [['ダース・ヴォラス', 'ヴォラス'], ['ダース・�
 const RANKS = {
   republic: ['無位', '補佐官', '上級補佐官', '顧問', '上級顧問', '筆頭顧問', '議長の右腕'],
   empire: ['無位', '士官', '佐官', '将官', '提督・モフ', '大提督・グランド・モフ', '最高司令官'],
-  guards: [0, 0, 1, 2, 3, 4, 6],
+  guards: [0, 0, 0, 0, 0, 4, 6],          // ロイヤル・ガード（名のある近衛兵）：大提督・グランドモフ以上のみ
+  escort: [0, 0, 0, 2, 3, 0, 0],          // 将官＝トルーパー2名、提督＝精鋭トルーパー3名（自動で配される）
+  limit: [null, null, null, null, 12, 5, null],   // 階級ごとの定員（最高司令官は陛下が任じる限り上限なし）
   merit: [0, 8, 18, 30, 45, 65, null],
   TOP: 6, AUTO_MAX: 5,
 };
@@ -82,6 +84,42 @@ const GOALS = {
   military: { name: '軍備の増強', stat: 'command', desc: '軍事力と陛下の直属部隊を増やす', mission: () => S.flags.warStarted && !S.flags.warEnded ? 'war' : 'conquer' },
   wealth: { name: '国庫の充実', stat: 'politics', desc: '財源を集める', mission: () => 'politics' },
 };
+
+/* ====== 帝国の部署（陛下が自ら設計する） ======
+   目的は複数選べる。数が多いほど力は分散する。st は長官の能力のうち効く能力 */
+const DEPT_PURPOSES = {
+  isd: { cat: '軍事', name: 'スター・デストロイヤーの補充', st: 'command', desc: '艦隊を増やす（軍事力）', run: m => { const k = Math.round(m * 3); S.isd = (S.isd || 0) + Math.max(1, Math.round(m * 4)); add('military', k + 1); return `スター・デストロイヤー +${Math.max(1, Math.round(m * 4))}隻（軍事力 +${k + 1}）`; } },
+  expand: { cat: '軍事', name: '兵の拡充', st: 'command', desc: '兵を募る（軍事力・陛下の直属部隊）', run: m => { const k = Math.round(m * 2) + 1, t = Math.round(m * 4); add('military', k); if (troopCap('emperor')) S.troops.emperor = Math.min(troopCap('emperor'), troopsOf('emperor') + t); return `兵の拡充（軍事力 +${k}${troopCap('emperor') ? `・直属部隊 +${t}` : ''}）`; } },
+  quality: { cat: '軍事', name: '兵の質向上', st: 'command', desc: '訓練で精強に（総攻撃・護衛の質）', run: m => { const k = Math.max(1, Math.round(m * 2)); S.quality = Math.min(60, (S.quality || 0) + k); return `兵の練度 +${k}（${S.quality}）`; } },
+  security: { cat: '軍事', name: '要人警護', st: 'command', desc: '陛下・最高司令官・グランドモフらの警備を固める（刺客・謀反に強く）', run: m => `要人警護（警備の力 ${Math.round(m * 10)}）` },
+  rebels: { cat: '軍事', name: '反乱軍の掃討', st: 'command', desc: '反乱勢力を削り、基地を探す', run: m => { if (!S.rebels.active || S.rebels.crushed) { add('military', 1); return '掃討すべき反乱軍がいない（演習：軍事力 +1）'; } const k = Math.round(m * 3) + 1; S.rebels.strength = Math.max(0, S.rebels.strength - k); let t = `反乱勢力 -${k}`; if (!S.rebels.baseFound && Math.random() < m / 5) { S.rebels.baseFound = true; t += `・★基地（${planetName(S.rebels.base)}）を発見`; } return t; } },
+  garrison: { cat: '軍事', name: '星系の駐留・制圧', st: 'command', desc: '最も不安定な星系に兵を置く（支配）', run: m => { const pl = lowestControl(), k = Math.round(m * 7) + 2; pl.control = Math.min(100, pl.control + k); S.rebels.anger = Math.max(0, S.rebels.anger - 1); return `${pl.name}の支配 +${k}`; } },
+  propaganda: { cat: '政治', name: '宣伝・プロパガンダ', st: 'politics', desc: '帝国への支持を集める', run: m => { const k = Math.round(m * 3) + 1; add('support', k); return `支持 +${k}`; } },
+  tax: { cat: '政治', name: '徴税・財政', st: 'politics', desc: '財源を集める', run: m => { const k = Math.round(m * 14) + 4; add('credits', k); return `財源 +${k}`; } },
+  diplomacy: { cat: '政治', name: '諸勢力との交渉', st: 'politics', desc: '最も関係の悪い勢力との関係改善', run: m => { const f = S.factions.slice().sort((a, b) => a.rel - b.rel)[0], k = Math.round(m * 6) + 2; f.rel = clamp100(f.rel + k); return `${f.name}との関係 +${k}`; } },
+  intel: { cat: '諜報', name: '諜報網の拡充', st: 'intrigue', desc: '諜報を高める', run: m => { const k = Math.round(m * 4) + 1; add('intel', k); return `諜報 +${k}`; } },
+  jedi: { cat: '諜報', name: 'ジェダイ狩り', st: 'intrigue', desc: '残党を狩る（捕虜を得ることも）', run: m => { if (!S.flags.order66 || S.jedi.count <= 0) { add('intel', 1); return '狩るべきジェダイはいない（諜報 +1）'; } const k = Math.min(S.jedi.count, Math.round(m * 3) + 1), c = Math.round(k * R(10, 30) / 100); S.jedi.count -= k; S.captives += c; return `ジェダイ残党を摘発：死亡${k - c}・捕虜${c}`; } },
+  informants: { cat: '諜報', name: '反乱分子の摘発', st: 'intrigue', desc: '密告網で反乱の芽を摘む（反乱の怒り・恐怖）', run: m => { const k = Math.round(m * 3) + 1; S.rebels.anger = Math.max(0, S.rebels.anger - k); add('fear', 1); return `反乱の怒り -${k}・恐怖 +1`; } },
+  superweapon: { cat: '技術', name: '超兵器の開発', st: 'tech', desc: 'デス・スターの建造を早める', run: m => { const k = Math.round(m * 6) + 2; if (S.flags.ds === 1) { S.ds.progress = Math.min(100, S.ds.progress + k); return `デス・スター建造 +${k}%`; } if (S.flags.ds2 === 1) { S.ds2.progress = Math.min(100, S.ds2.progress + k); return `第二デス・スター建造 +${k}%`; } add('military', 1); return '建造中の超兵器がない（軍事力 +1）'; } },
+  research: { cat: '技術', name: '兵器研究', st: 'tech', desc: 'TIE・新兵器の研究（軍事力・練度）', run: m => { const k = Math.round(m * 2) + 1; add('military', k); S.quality = Math.min(60, (S.quality || 0) + 1); return `軍事力 +${k}・練度 +1`; } },
+  darkside: { cat: 'シス', name: '暗黒面の研究', st: 'force', desc: 'シスの秘儀を探る（暗黒面）', run: m => { const k = Math.round(m * 2) + 1; add('darkside', k); return `暗黒面 +${k}`; } },
+  eternal: { cat: 'シス', name: 'シス・エターナルの支援', st: 'force', desc: 'エグゼゴルの器づくりを早める', run: m => { if (!S.exegol.started || S.exegol.progress >= 100) { add('darkside', 1); return '支援すべき計画がない（暗黒面 +1）'; } const k = Math.round(m * 5) + 2; S.exegol.progress = Math.min(100, S.exegol.progress + k); return `不死の器 +${k}%`; } },
+  fear: { cat: '統治', name: '恐怖による統治', st: 'intrigue', desc: '恐怖で星系を縛る（恐怖↑・支持↓）', run: m => { const k = Math.round(m * 3) + 1; add('fear', k); add('support', -1); return `恐怖 +${k}・支持 -1`; } },
+};
+const DEPT_PRESETS = [
+  { name: '帝国宇宙軍', purposes: ['isd', 'rebels'] },
+  { name: '帝国地上軍', purposes: ['expand', 'garrison'] },
+  { name: 'ストームトルーパー兵団', purposes: ['quality', 'security'] },
+  { name: '帝国保安局（ISB）', purposes: ['informants', 'intel'] },
+  { name: '帝国情報部', purposes: ['intel', 'rebels'] },
+  { name: '尋問官部隊', purposes: ['jedi'] },
+  { name: '帝国宣伝局（コンプノア）', purposes: ['propaganda'] },
+  { name: '帝国財務院', purposes: ['tax', 'diplomacy'] },
+  { name: '先端兵器研究部', purposes: ['superweapon', 'research'] },
+  { name: '帝国諮問院（シス）', purposes: ['darkside', 'eternal'] },
+];
+const OFFICER_A = ['アーデン', 'ブレン', 'カシア', 'ドレイヴ', 'エリン', 'ファロウ', 'ガレス', 'ヘルナ', 'イゾルデ', 'ジャレク', 'ケイラン', 'リオラ', 'マルコン', 'ネレス', 'オーヴェル', 'ペラン', 'クィント', 'ローワン', 'セヴラ', 'トラヴェン'];
+const OFFICER_B = ['ヴォス', 'ケイル', 'ドラン', 'マルヴェス', 'ソーン', 'レイク', 'ヴァレン', 'クロウ', 'ハスク', 'ベルン', 'ストラード', 'イェガー'];
 
 /* 捕虜から尋問官に転じた者のうち、特に素質のある者 */
 const INQ_NAMES = [['第二の姉妹', 'ダース・セカンダ'], ['第五の兄弟', 'ダース・クインタス'], ['第七の姉妹', 'ダース・セプティマ'], ['第八の兄弟', 'ダース・オクタヴス'], ['第九の姉妹', 'ダース・ノヴェナ']];
@@ -110,7 +148,7 @@ const CANON = [
 
 /* ====== 役職（人事） ====== */
 const POSTS = {
-  vice: { name: () => S.flags.empire ? '宰相' : S.flags.chancellor ? '元老院副議長' : '腹心の議員', stat: 'politics', avail: () => true,
+  vice: { name: () => S.flags.empire ? '大宰相' : S.flags.chancellor ? '元老院副議長' : '腹心の議員', stat: 'politics', avail: () => true,
     desc: '政略に応じて毎年の支持と歳入が増える。外交の使節の成果も上がる。' },
   intel: { name: () => S.flags.empire ? '帝国保安局長' : '密偵頭', stat: 'intrigue', avail: () => true,
     desc: '謀略に応じて諜報が増え、疑念が減る。ジェダイや反乱軍の発見も早まる。' },
@@ -347,6 +385,10 @@ const EVENTS = [
       { label: `「${RANKS.empire[5]}」に留める`, desc: '野心を抑える', run: () => { setRank(ap, Math.max(ap.rank, 5)); return `${dn(ap)}は${RANKS.empire[5]}の位を得た。`; } },
       { label: '位は与えぬ。功で示せ', desc: '忠誠 -5', run: () => { ap.loyalty -= 5; return `${dn(ap)}は黙して頭を垂れた。`; } },
     ]; } },
+
+  { id: 'empire_org', once: true, prio: 96, cond: () => S.flags.empire, ...SEC, title: '帝国の組織',
+    text: '帝国は樹立されました。ですが、まだ器にすぎません。<br>艦隊、保安局、宣伝、財務──どのような部署を置き、誰を長官に任じ、何百万の人員を動かすか。<br><b>陛下ご自身が組織を設計なさいませ。</b>最初の3つの部署は勅命・財源なしで創設できます。<br><br>（「組織」タブで、名称・長官と補佐・人員の規模・目的を選びます）',
+    choices: [{ label: '「余の帝国を、余の手で形づくる」', desc: '組織タブを開く', run: () => { UI.goTab('org'); return '組織の設計に取りかかる。'; } }, { label: '「後でよい」', run: () => '組織の設計は後回しにした（いつでも「組織」タブから）。' }] },
 
   { id: 'exegol_ready', once: true, prio: 88, cond: () => S.exegol && S.exegol.progress >= 100, portrait: 'sith', speaker: 'シス・エターナル', title: '不死の器',
     text: '「我らが主よ。エグゼゴルにて、御身の魂を受け入れる器──クローンの肉体が完成いたしました」<br><br>陛下がいかなる形で斃れようとも、魂はこの器へと移り、再び立ち上がるでしょう（一度だけ）。',

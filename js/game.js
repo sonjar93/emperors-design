@@ -33,6 +33,7 @@ function newState() {
     guards: [], guardSeq: 0,
     troops: { emperor: 0 }, captives: 0, inqCorps: 0,
     rightHand: { id: null, goal: 'power' }, exegol: { started: false, progress: 0 },
+    depts: [], deptSeq: 0, org: { supreme: null, free: 0 }, isd: 0, quality: 0, newEmperor: null,
   };
 }
 function initPeople() {
@@ -43,7 +44,12 @@ function initPeople() {
 
 /* ====== 階級 ====== */
 function rankNameOf(r) { return (S.flags.empire ? RANKS.empire : RANKS.republic)[Math.max(0, Math.min(RANKS.TOP, r))]; }
-function rankName(p) { return p.kind === 'force' && !S.flags.empire ? `影の位階${p.rank}` : rankNameOf(p.rank); }
+function isNewEmp(p) { return !!p && S.newEmperor === p.id; }
+function rankName(p) { return isNewEmp(p) ? '銀河皇帝' : p.kind === 'force' && !S.flags.empire ? `影の位階${p.rank}` : rankNameOf(p.rank); }
+function rankCount(r) { return S.people.filter(p => p.role && p.status !== 'dead' && p.rank === r && !isNewEmp(p)).length; }
+function rankFull(r) { const l = RANKS.limit[r]; return l != null && rankCount(r) >= l; }
+/* 役職・部署・帝位のいずれかに就いている（＝表で働く臣下） */
+function holdsOffice(p) { return !!(p.post || deptOf(p) || isNewEmp(p)); }
 /* シスは帝国樹立まで影で働く：表の地位（役職・護衛・直属部隊）を持てない */
 function inShadow(p) { return p.kind === 'force' && !S.flags.empire; }
 function setRank(p, r) {
@@ -55,7 +61,7 @@ function setRank(p, r) {
 function gainMerit(p, n, rep) {
   if (!p || !p.role) return;
   p.merit = (p.merit || 0) + n;
-  while (p.rank < RANKS.AUTO_MAX && p.merit >= RANKS.merit[p.rank + 1]) {
+  while (p.rank < RANKS.AUTO_MAX && p.merit >= RANKS.merit[p.rank + 1] && !rankFull(p.rank + 1)) {
     p.rank++; p.loyalty = clamp100(p.loyalty + 5);
     const msg = `▲ ${dn(p)}は功績により<b>${rankName(p)}</b>へ昇進した`;
     if (rep) rep.push(msg); else (S.promos = S.promos || []).push(msg);
@@ -65,7 +71,8 @@ function nextMerit(p) { return p.rank < RANKS.AUTO_MAX ? RANKS.merit[p.rank + 1]
 /* 皇帝の権限による任意の昇進・降格 */
 function imperialRank(p, d) {
   const r = Math.max(1, Math.min(RANKS.TOP, p.rank + d));
-  if (r === p.rank) return null;
+  if (r === p.rank || isNewEmp(p)) return null;
+  if (r > p.rank && rankFull(r)) return 'full';
   const up = r > p.rank; setRank(p, r);
   if (up) { p.loyalty = clamp100(p.loyalty + 6); p.ambition = clamp100(p.ambition + 4); }
   else { p.loyalty = clamp100(p.loyalty - 12); p.ambition = clamp100(p.ambition + 8); p.merit = RANKS.merit[Math.min(r, RANKS.AUTO_MAX)] || 0; }
@@ -74,7 +81,7 @@ function imperialRank(p, d) {
 }
 
 /* ====== 直属部隊 ====== */
-function troopCap(owner) { if (owner === 'emperor') return S.flags.empire ? 120 : S.flags.clonesOrdered ? 60 : 0; const p = P(owner); return p && p.role && p.status !== 'dead' && !inShadow(p) && p.rank >= RANKS.TOP ? 60 : 0; }
+function troopCap(owner) { if (owner === 'emperor') return S.flags.empire ? 120 : S.flags.clonesOrdered ? 60 : 0; const p = P(owner); if (isNewEmp(p)) return 120; return p && p.role && p.status !== 'dead' && !inShadow(p) && p.rank >= RANKS.TOP ? 60 : 0; }
 function troopsOf(owner) { return (S.troops && S.troops[owner]) || 0; }
 function troopHolders() { return S.people.filter(p => troopCap(p.id) > 0); }
 function moveTroops(from, to, n) {
@@ -95,14 +102,30 @@ function guardTitle() { return S.flags.empire ? 'ロイヤル・ガード' : S.f
 function empCap() { return S.flags.empire ? 10 : S.flags.emergency ? 6 : S.flags.chancellor ? 4 : 2; }
 function guardsOf(owner) { return S.guards.filter(g => g.alive && g.assign === owner); }
 /* 重要人物につけられる護衛の数は階級で決まる（影のシスは不可） */
-function guardCapFor(p) { return !p || inShadow(p) ? 0 : RANKS.guards[p.rank] || 0; }
+function guardCapFor(p) { return !p || inShadow(p) ? 0 : isNewEmp(p) ? 10 : RANKS.guards[p.rank] || 0; }
+/* 将官・提督には一般のトルーパーが自動で護衛につく */
+function escortInfo(p) {
+  if (!p || inShadow(p) || isNewEmp(p) || !holdsOffice(p) && p.role === 'official') return null;
+  const n = RANKS.escort[p.rank] || 0; if (!n) return null;
+  const elite = p.rank >= 4, war = S.flags.warStarted && !S.flags.empire;
+  const name = S.flags.empire ? (elite ? '精鋭ストームトルーパー' : 'ストームトルーパー') : war ? (elite ? '精鋭クローン・トルーパー' : 'クローン・トルーパー') : (elite ? '精鋭警備兵' : '警備兵');
+  const skill = (elite ? 44 : 30) + Math.round((S.quality || 0) / 3) + Math.round(secLevel() * 4);
+  return { n, name, skill, power: Math.round(n * skill * 0.8) };
+}
+/* 部署の「要人警護」による警備の力 */
+function secLevel() { return (S.depts || []).reduce((t, d) => t + (d.purposes.includes('security') && !d.halted ? deptPower(d, 'command') : 0), 0); }
 function personCap() { return Math.max(0, ...guardable().map(guardCapFor)); }
-function guardPower(owner) { return Math.round(guardsOf(owner).reduce((t, g) => t + g.skill * (0.6 + g.loyalty / 250), 0)); }
+function guardPower(owner) {
+  const royal = guardsOf(owner).reduce((t, g) => t + g.skill * (0.6 + g.loyalty / 250), 0);
+  const p = owner === 'emperor' ? null : P(owner), e = p ? escortInfo(p) : null;
+  const vip = owner === 'emperor' || (p && (p.rank >= 5 || isNewEmp(p)));
+  return Math.round(royal + (e ? e.power : 0) + (vip ? secLevel() * 12 : 0));
+}
 function makeGuard(lv) {
   return { id: 'g' + (++S.guardSeq), name: GUARD_A[R(0, GUARD_A.length - 1)] + GUARD_B[R(0, GUARD_B.length - 1)],
     skill: Math.min(99, R(40, 72) + lv), loyalty: R(60, 96), since: S.year, assign: null, alive: true };
 }
-function guardable() { return S.people.filter(p => p.role && (p.status === 'active' || p.status === 'wounded') && (p.role !== 'official' || p.post) && guardCapFor(p) > 0); }
+function guardable() { return S.people.filter(p => p.role && (p.status === 'active' || p.status === 'wounded') && (p.role !== 'official' || holdsOffice(p)) && guardCapFor(p) > 0); }
 function ownerName(o) { if (o === 'emperor') return '陛下'; if (!o) return '予備'; const p = P(o); return p ? dn(p) : '予備'; }
 function assignGuard(g, owner) {
   if (owner === 'dismiss') { g.alive = false; g.assign = null; return null; }
@@ -128,9 +151,9 @@ function autoArrange() {
   const cap = personCap();
   const prio = guardable().sort((a, b) => score(b) - score(a));
   void cap;
-  function score(p) { return (S.heir === p.id ? 100 : 0) + (p.role === 'apprentice' ? 80 : p.role === 'agent' ? 40 : 0) + ({ military: 60, vice: 55, intel: 50, moff: 45, weapons: 40 }[p.post] || 0); }
+  function score(p) { return (isNewEmp(p) ? 300 : 0) + p.rank * 15 + (S.heir === p.id ? 100 : 0) + (p.role === 'apprentice' ? 80 : p.role === 'agent' ? 40 : 0) + ({ military: 60, vice: 55, intel: 50, moff: 45, weapons: 40 }[p.post] || 0); }
   let rest = all.slice(empCap());
-  for (let round = 0; round < RANKS.guards[RANKS.TOP] && rest.length; round++) for (const p of prio) { if (!rest.length) break; if (guardsOf(p.id).length <= round && round < guardCapFor(p)) rest.shift().assign = p.id; }
+  for (let round = 0; round < 10 && rest.length; round++) for (const p of prio) { if (!rest.length) break; if (guardsOf(p.id).length <= round && round < guardCapFor(p)) rest.shift().assign = p.id; }
 }
 /* 護衛が倒れる */
 function guardLoss(owner, n = 1) {
@@ -141,7 +164,7 @@ function guardLoss(owner, n = 1) {
 }
 /* 刺客：重要人物への暗殺未遂（護衛がいれば命を落としにくい） */
 function hitAttempt(rep) {
-  const ts = S.people.filter(p => p.role && p.status === 'active' && (p.role !== 'official' || p.post));
+  const ts = S.people.filter(p => p.role && p.status === 'active' && (p.role !== 'official' || holdsOffice(p)));
   if (!ts.length) return;
   const base = (S.flags.chancellor ? 0.1 : 0.03) + (S.rebels.active && !S.rebels.crushed ? 0.1 : 0) + (!S.flags.order66 && S.flags.chancellor ? 0.04 : 0);
   if (Math.random() > base) return;
@@ -149,11 +172,14 @@ function hitAttempt(rep) {
   const foe = S.rebels.active && !S.rebels.crushed ? '反乱同盟の刺客' : !S.flags.order66 ? 'ジェダイの密偵' : '賞金稼ぎ';
   const atk = R(50, 100), gp = guardPower(t.id), gs = guardsOf(t.id);
   const def = (t.kind === 'force' ? t.s.force : t.s.command / 3) + gp / 1.4 + R(0, 30);
+  const es = escortInfo(t);
   if (def >= atk + R(0, 20)) {
+    if (!gs.length && es) { rep.push(`🛡 ${foe}が${dn(t)}を襲った。護衛の${es.name}が刺客を撃ち倒した`); return; }
     if (gs.length) { const g = gs.sort((a, b) => b.skill - a.skill)[0]; g.skill = Math.min(99, g.skill + 2); rep.push(`🛡 ${foe}が${dn(t)}を襲った。護衛の${guardTitle()}<b>${g.name}</b>が刺客を斬り伏せた（${g.name}の武勇 +2）`); }
     else rep.push(`${foe}が${dn(t)}を襲ったが、${dn(t)}は自ら刺客を退けた`);
     return;
   }
+  if (!gs.length && es && Math.random() < 0.7) { rep.push(`🛡 ${foe}が${dn(t)}を襲撃！ 護衛の${es.name}数名が倒れたが、${dn(t)}は生き延びた（兵は補充された）`); return; }
   if (gs.length) { const n = guardLoss(t.id, 1); if (t.kind === 'force') { t.status = 'wounded'; t.back = S.year + 1; } rep.push(`🛡 ${foe}が${dn(t)}を襲撃！ 護衛の<b>${n}</b>が身を挺して盾となり、命を落とした。${dn(t)}は${t.kind === 'force' ? '負傷したが' : ''}生き延びた`); return; }
   if (t.kind === 'force' && Math.random() < 0.65) { t.status = 'wounded'; t.back = S.year + 1; rep.push(`⚠ ${foe}が${dn(t)}を襲撃！ ${dn(t)}は深手を負った（護衛がいれば防げたかもしれない）`); return; }
   kill(t); rep.push(`✝ ${foe}により<b>${dn(t)}</b>${t.post ? `（${POSTS[t.post].name()}）` : ''}が暗殺された……。護衛をつけていれば──`);
@@ -169,7 +195,7 @@ function add(k, v) {
 /* 老いによる健康の上限 */
 function maxHealth() {
   if (S.flags && S.flags.reborn) return Math.max(0, Math.round(75 - (S.year - S.rebornYear) * 5));   // クローンの器は長くはもたない
-  return Math.max(0, Math.min(100, Math.round(100 - Math.max(0, S.age - 60) * 3.2)));
+  return Math.max(0, Math.min(100, Math.round(100 - Math.max(0, S.age - 60) * (S.flags.abdicated ? 2.6 : 3.2))));   // 譲位すれば政務の重荷が減る
 }
 let quietPops = false;
 function fx(obj, pre = '') {
@@ -187,7 +213,7 @@ function livePlanets() { return S.planets.filter(p => !p.destroyed); }
 function avgControl() { const l = livePlanets(); return l.reduce((s, p) => s + p.control, 0) / l.length; }
 function lowestControl() { return livePlanets().slice().sort((a, b) => a.control - b.control)[0]; }
 
-function titleNow() { return S.flags.empire ? '銀河皇帝' : S.flags.chancellor ? '最高議長' : '元老院議員'; }
+function titleNow() { return S.flags.abdicated ? '大帝（上皇）' : S.flags.empire ? '銀河皇帝' : S.flags.chancellor ? '最高議長' : '元老院議員'; }
 
 /* ---- 人物 ---- */
 function P(id) { return S.people.find(p => p.id === id); }
@@ -204,6 +230,8 @@ function kill(p) {
   p.status = 'dead'; p.post = null;
   if (S.heir === p.id) S.heir = null;
   if (S.rightHand && S.rightHand.id === p.id) S.rightHand.id = null;
+  if (S.newEmperor === p.id) { S.newEmperor = null; S.flags.abdicated = false; log(`【復位】新皇帝${dn(p)}の死により、パルパティーンは再び帝位に就いた`, 'grand'); }
+  if (S.org && S.org.supreme === p.id) S.org.supreme = null;
   if (S.guards) { guardCleanup(); troopCleanup(); }
 }
 /* シスとして迎える。弟子の座が空いていなければ手駒（予備）となる */
@@ -357,7 +385,7 @@ function drift(rep) {
 }
 function plotStrike(a) {
   a.plotting = false;
-  if (a.role === 'official' || (a.post && troopsOf(a.id) >= 20 && a.kind !== 'force')) {
+  if ((a.role === 'official' && !isNewEmp(a)) || (a.post && troopsOf(a.id) >= 20 && a.kind !== 'force')) {
     if ((a.post === 'military' && a.s.command >= 65) || troopsOf(a.id) >= 20) {
       const g = S.guarded ? act(S.guarded) : apprentice();
       const chance = 0.35 + S.res.fear / 400 + (g ? g.s.force / 250 : 0) + (S.res.darkside / 400) + guardPower('emperor') / 900 + troopsOf('emperor') / 250 - troopsOf(a.id) / 200;
@@ -500,6 +528,8 @@ async function endTurn() {
     if (tt) { const up = Math.ceil(tt / 8); if (S.res.credits >= up) { S.res.credits -= up; rep.push(`直属部隊${tt}の維持費 -${up}`); } else { S.troops.emperor = Math.max(0, troopsOf('emperor') - 10); rep.push('⚠ 直属部隊の維持費が払えず、兵が離散した'); } }
     captivesTick(rep);
     rightHandTick(rep);
+    deptTick(rep);
+    newEmperorTick(rep);
     if (S.exegol.started && S.exegol.progress < 100) { const w = holder('weapons'); const k = 5 + (w ? Math.round(w.s.tech / 25) : 0); S.exegol.progress = Math.min(100, S.exegol.progress + k); rep.push(`エグゼゴル：不死の器 ${S.exegol.progress}%（+${k}）`); }
     if (S.promos && S.promos.length) { rep.push(...S.promos); S.promos = []; }
     appearTick(rep);
@@ -604,7 +634,7 @@ async function startTurn() {
 }
 
 /* ---- 人事の任命 ---- */
-function postCandidates() { return S.people.filter(p => (p.kind === 'official' && (p.status === 'candidate' || (p.status === 'active' && p.role === 'official'))) || (p.kind === 'force' && S.flags.empire && p.status === 'active' && (p.role === 'apprentice' || p.role === 'agent'))); }
+function postCandidates() { return S.people.filter(p => !isNewEmp(p) &&  (p.kind === 'official' && (p.status === 'candidate' || (p.status === 'active' && p.role === 'official'))) || (p.kind === 'force' && S.flags.empire && p.status === 'active' && (p.role === 'apprentice' || p.role === 'agent'))); }
 function appoint(p, post) {
   const cur = holder(post); if (cur) cur.post = null;
   if (p.post) p.post = null;
@@ -668,6 +698,108 @@ async function lukeThrone() {
   if (!S.over) await UI.modal({ portrait: 'emperor', speaker: '皇帝', title: '玉座の間', body: res, choices: [{ label: '……' }] });
 }
 
+/* ====== 帝国の部署 ====== */
+const DEPT_MAX = 8;
+function deptLevel(v) { return v / 10; }                       // スライダー 0..50 → 規模 0..5
+function deptHeads(v) { return Math.round(Math.pow(10, 4 + v / 10)); }   // 1万〜10億人
+function fmtHeads(n) { return n >= 1e8 ? `${(n / 1e8).toFixed(n >= 1e9 ? 0 : 1)}億人` : `${Math.round(n / 1e4).toLocaleString()}万人`; }
+function deptUpkeep(v) { return Math.round(5 * Math.pow(1.8, v / 10)); }
+function deptReq(v) { return v >= 40 ? 5 : v >= 20 ? 4 : 3; }   // 大きな部署ほど高い階級の長官が要る
+const DEPUTY_REQ = 2;
+function deptOf(p) { return (S.depts || []).find(d => d.chief === p.id || d.deputies.includes(p.id)); }
+function deptRoleOf(p) { const d = deptOf(p); return d ? (d.chief === p.id ? `${d.name} 長官` : `${d.name} 補佐`) : null; }
+function deptEligible(req, except) {
+  return S.people.filter(p => p.status === 'active' && !isNewEmp(p) && p.rank >= req && (p.kind === 'official' || (p.kind === 'force' && S.flags.empire && p.role)) && (!deptOf(p) || (except && deptOf(p).id === except)));
+}
+function deptPower(d, st) {
+  const ch = d.chief ? P(d.chief) : null, deps = d.deputies.map(P).filter(Boolean);
+  const avg = deps.length ? deps.reduce((t, p) => t + p.s[st], 0) / deps.length : null;
+  let v = ch ? ch.s[st] * (avg == null ? 0.9 : 0.75) + (avg || 0) * 0.25 + deps.length * 3 : (avg != null ? Math.max(...deps.map(p => p.s[st])) * 0.5 : 10);
+  const sup = S.org.supreme && P(S.org.supreme) ? 1 + P(S.org.supreme).s.command / 400 : 1;
+  const loyal = ch && ch.loyalty < 30 ? 0.7 : 1;
+  return Math.round((0.5 + 0.3 * deptLevel(d.v)) * (v / 60) * sup * loyal / Math.sqrt(d.purposes.length) * 100) / 100;
+}
+function deptCleanup() {
+  for (const d of S.depts || []) {
+    const ch = d.chief && P(d.chief);
+    if (ch && (ch.status === 'dead' || ch.rank < deptReq(d.v) || isNewEmp(ch))) d.chief = null;
+    d.deputies = d.deputies.filter(id => { const p = P(id); return p && p.status !== 'dead' && p.rank >= DEPUTY_REQ && !isNewEmp(p); });
+  }
+  if (S.org.supreme) { const p = P(S.org.supreme); if (!p || p.status === 'dead' || p.rank < RANKS.TOP) S.org.supreme = null; }
+}
+/* 部署の創設・変更：エラーなら文字列を返す */
+function saveDept(cfg) {
+  const ed = cfg.editId ? S.depts.find(d => d.id === cfg.editId) : null;
+  if (!S.flags.empire) return '部署は帝国樹立後に設けられる';
+  if (!cfg.name || !cfg.name.trim()) return '部署の名称を決めてください';
+  if (!cfg.purposes.length) return '目的を1つ以上選んでください';
+  if (cfg.purposes.length > 4) return '目的は4つまで';
+  if (!ed && S.depts.length >= DEPT_MAX) return `部署は${DEPT_MAX}つまで`;
+  const ch = cfg.chief ? P(cfg.chief) : null;
+  if (!ch) return '長官を任命してください';
+  if (ch.rank < deptReq(cfg.v)) return `この規模の部署の長官には${rankNameOf(deptReq(cfg.v))}以上の階級が要る`;
+  const deps = cfg.deputies.filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== cfg.chief);
+  const busy = [ch, ...deps.map(P)].find(p => { const o = deptOf(p); return o && (!ed || o.id !== ed.id); });
+  if (busy) return `${dn(busy)}はすでに他の部署に属している`;
+  if (deps.some(id => P(id).rank < DEPUTY_REQ)) return `補佐には${rankNameOf(DEPUTY_REQ)}以上の階級が要る`;
+  const free = !ed && S.org.free > 0;
+  const cost = free ? 0 : ed ? Math.max(0, (deptUpkeep(cfg.v) - deptUpkeep(ed.v)) * 2) : deptUpkeep(cfg.v) * 2;
+  if (!ed && !free && S.ap < 1) return '今年の勅命が残っていない（創設には勅命1）';
+  if (S.res.credits < cost) return `財源が足りない（${cost}必要）`;
+  add('credits', -cost);
+  if (!ed && !free) S.ap--;
+  if (free) S.org.free--;
+  [ch, ...deps.map(P)].forEach(p => { if (p.status === 'candidate') { p.status = 'active'; p.role = 'official'; } });
+  const d = ed || { id: 'd' + (++S.deptSeq), founded: S.year };
+  Object.assign(d, { name: cfg.name.trim().slice(0, 20), chief: ch.id, deputies: deps.slice(0, 2), v: cfg.v, purposes: cfg.purposes.slice(), halted: false });
+  if (!ed) { S.depts.push(d); ch.loyalty = clamp100(ch.loyalty + 4); log(`【組織】${d.name}を創設（長官 ${dn(ch)}・${fmtHeads(deptHeads(d.v))}）`, 'grand'); }
+  return null;
+}
+function dissolveDept(id) { const d = S.depts.find(x => x.id === id); if (!d) return; S.depts = S.depts.filter(x => x !== d); log(`【組織】${d.name}を解体`); }
+function recruitOfficer() {
+  if (S.res.credits < 15) return '財源が足りない（15必要）';
+  add('credits', -15);
+  const st = { force: R(5, 25), command: R(30, 60), politics: R(30, 60), intrigue: R(25, 55), tech: R(25, 55) };
+  const best = ['command', 'politics', 'intrigue', 'tech'][R(0, 3)]; st[best] = R(62, 82);
+  const p = { id: 'off' + S.turn + '_' + R(100, 999), name: OFFICER_A[R(0, OFFICER_A.length - 1)] + '・' + OFFICER_B[R(0, OFFICER_B.length - 1)], kind: 'official',
+    portrait: Math.random() < .5 ? 'officer' : 'officer2', bio: `帝国アカデミー出身の将校。${STAT_NAMES[best]}に長ける。`, s: st, loyalty: R(55, 80), ambition: R(20, 60), susc: 0,
+    status: 'candidate', role: null, post: null, directive: 'auto', lastAction: '─', back: 0, plotting: false, rank: Math.random() < .3 ? 2 : 3, merit: 0 };
+  p.merit = RANKS.merit[p.rank];
+  S.people.push(p); return p;
+}
+function deptTick(rep) {
+  deptCleanup();
+  for (const d of S.depts) {
+    const up = deptUpkeep(d.v);
+    if (S.res.credits < up) { d.halted = true; rep.push(`⚠ ${d.name}：維持費${up}が払えず機能停止`); continue; }
+    S.res.credits -= up; d.halted = false;
+    const ch = d.chief && P(d.chief);
+    if (ch && ch.loyalty < 25 && ch.ambition > 60 && Math.random() < 0.3) { add('credits', -Math.round(up / 2)); rep.push(`⚠ ${d.name}長官${dn(ch)}が予算を横領した`); }
+    const res = d.purposes.map(k => DEPT_PURPOSES[k].run(deptPower(d, DEPT_PURPOSES[k].st)));
+    d.last = res.join('／');
+    if (ch) { gainMerit(ch, 2, rep); ch.ambition = clamp100(ch.ambition + (d.v >= 40 ? 1 : 0)); }
+    d.deputies.forEach(id => gainMerit(P(id), 1, rep));
+    rep.push(`【${d.name}】${ch ? '' : '（長官不在）'}維持費 -${up}：${d.last}`);
+  }
+}
+
+/* ====== 譲位：大帝（上皇）として新皇帝の背後に立つ ====== */
+function newEmperor() { const p = S.newEmperor ? P(S.newEmperor) : null; return p && p.status !== 'dead' ? p : null; }
+function newEmperorTick(rep) {
+  const e = newEmperor(); if (!e) return;
+  const sp = Math.round(e.s.politics / 30), mi = Math.round(e.s.command / 30), cr = Math.round(e.s.politics / 6);
+  add('support', sp); add('military', mi); add('credits', cr);
+  if (e.ambition > e.loyalty) e.loyalty = clamp100(e.loyalty - 2); else e.loyalty = clamp100(e.loyalty + 1);
+  e.ambition = clamp100(e.ambition + 1);
+  rep.push(`【新皇帝${dn(e)}の親政】支持 +${sp}・軍事力 +${mi}・財源 +${cr}（忠誠 ${e.loyalty}／野心 ${e.ambition}）`);
+  if (e.loyalty < 25 && e.ambition > 65 && Math.random() < 0.35) {
+    const mine = S.res.darkside + guardPower('emperor') / 4 + troopsOf('emperor') / 2 + R(0, 40);
+    const his = (e.kind === 'force' ? e.s.force : e.s.command) + guardPower(e.id) / 4 + troopsOf(e.id) / 2 + R(0, 40);
+    if (mine >= his) { kill(e); add('fear', 10); rep.push(`⚡ 新皇帝${dn(e)}は大帝を除こうと兵を動かした。だが大帝の力の前に倒れ、パルパティーンは帝位に復した`); }
+    else { S.over = true; S.cause = 'betrayed'; rep.push(`✝ 新皇帝${dn(e)}が大帝を排除した……`); }
+  }
+}
+
 /* ---- ジェダイの捕虜：尋問して帝国に仕えさせる ---- */
 function captivesTick(rep) {
   if (!S.captives) return;
@@ -696,7 +828,9 @@ function rightHandTick(rep) {
   const goal = S.rightHand.goal, sk = rhSkill(rh, goal), out = [];
   if (rh.loyalty < 30 && rh.ambition > 60 && Math.random() < 0.5) { add('credits', -25); rep.push(`⚠ 右腕${dn(rh)}は委任された権限で私腹を肥やした（財源 -25）`); return; }
   // 空席の人事を埋め、近衛兵を編成し直す
-  for (const k of Object.keys(POSTS)) if (POSTS[k].avail() && !holder(k)) { const c = postCandidates().filter(p => !p.post && p.kind === 'official').sort((a, b) => b.s[POSTS[k].stat] - a.s[POSTS[k].stat])[0]; if (c) { appoint(c, k); out.push(`${c.name}を${POSTS[k].name()}に任命`); } }
+  for (const k of Object.keys(POSTS)) if (POSTS[k].avail() && !holder(k)) { const c = postCandidates().filter(p => !p.post && p.kind === 'official' && !isNewEmp(p)).sort((a, b) => b.s[POSTS[k].stat] - a.s[POSTS[k].stat])[0]; if (c) { appoint(c, k); out.push(`${c.name}を${POSTS[k].name()}に任命`); } }
+  deptCleanup();
+  for (const d of S.depts) if (!d.chief) { const st = DEPT_PURPOSES[d.purposes[0]].st; const c = deptEligible(deptReq(d.v)).sort((a, b) => b.s[st] - a.s[st])[0]; if (c) { if (c.status === 'candidate') { c.status = 'active'; c.role = 'official'; } d.chief = c.id; out.push(`${c.name}を${d.name}長官に任命`); } }
   if (S.guards.some(g => g.alive && !g.assign) || guardsOf('emperor').length < Math.min(empCap(), S.guards.filter(g => g.alive).length)) { autoArrange(); out.push('近衛兵を編成し直した'); }
   // 予算
   const bud = { power: 'civil', jedi: 'intel', rebels: S.flags.ds === 1 || S.flags.ds2 === 1 ? 'super' : 'military', stability: 'civil', military: 'military', wealth: 'civil' }[goal];
@@ -751,6 +885,7 @@ const clampP = v => Math.max(0.05, Math.min(0.95, v));
 function becomeChancellor(route) { S.flags.chancellor = true; S.flags.chancellorRoute = route; }
 const chanSenate = (lines, sub) => Cine.senate({ lines, finale: '最高議長 就任', finaleSub: sub });
 function foundEmpire(route) {
+  S.org.free = 3;
   S.flags.empire = true; S.flags.empireRoute = route; S.flags.empireYear = S.year; S.apMax = Math.max(S.apMax, 4); S.ap = Math.max(S.ap, 1);
   if (S.flags.warStarted) S.flags.warEnded = true;
   S.separatists = 0;
@@ -963,6 +1098,20 @@ const ACTIONS = [
       S.exegol.started = true; S.exegol.progress = 5;
       return '「シス・エターナル」が密かに動き始めた。毎年器の研究が進む（兵器開発局長の技術で加速。行幸でも進む）。';
     } },
+  { id: 'abdicate', grand: true, name: '譲位（大帝となる）', icon: '👑', desc: () => `後継者${S.heir && P(S.heir) ? dn(P(S.heir)) : ''}に帝位を譲り、陛下は「大帝（上皇）」として背後から帝国を動かす。新皇帝は毎年自ら政務を行い、陛下と同じくロイヤル・ガード10人と直属部隊を持つ。老いの進みが緩やかに。`,
+    show: () => S.flags.empire && !S.flags.abdicated, req: () => { const h = S.heir && P(S.heir); return heirOk(h) ? null : '忠誠50以上の後継者（弟子・大宰相・軍最高司令官）の指名が必要'; },
+    run: async () => {
+      const h = P(S.heir);
+      await Cine.card([{ text: '皇帝の玉座の前で、新たな皇帝が膝をつく──' }, { text: `「これより、${dn(h)}が銀河皇帝である」` }, { text: '大帝の影は、なお帝国を覆う。', cls: 'big red' }], { glow: '#600', sound: Sound.doom });
+      S.flags.abdicated = true; S.newEmperor = h.id; h.post = null;
+      if (S.rightHand.id === h.id) S.rightHand.id = null;
+      h.loyalty = clamp100(h.loyalty + 10); h.ambition = clamp100(h.ambition + 5);
+      deptCleanup(); guardCleanup(); autoArrange();
+      return fx({ support: 8 }, `${dn(h)}が新たな銀河皇帝となった。陛下は大帝として、新皇帝と並ぶ権威を保つ。新皇帝の忠誠が落ちれば、大帝を除こうとするかもしれない。`);
+    } },
+  { id: 'restore', grand: true, name: '帝位に復する', icon: '♛', desc: () => `新皇帝${newEmperor() ? dn(newEmperor()) : ''}を退け、自ら再び皇帝となる。退けられた者は最高司令官の位に戻るが、深く恨む。`,
+    show: () => S.flags.abdicated && newEmperor(),
+    run: async () => { const e = newEmperor(); S.newEmperor = null; S.flags.abdicated = false; e.rank = RANKS.TOP; e.loyalty = clamp100(e.loyalty - 25); e.ambition = clamp100(e.ambition + 15); guardCleanup(); autoArrange(); return fx({ fear: 5, support: -5 }, `大帝は再び帝位に就いた。${dn(e)}は最高司令官に戻された。`); } },
   { id: 'seek', name: '素質ある者を探す', icon: '✧', cost: 50, desc: 'フォースに敏感な者を銀河中から探し出す（見つかった者は暗黒面に引き入れられる）。',
     show: () => S.flags.empire && S.recruited < NEW_SITH.length && !S.people.some(p => p.status === 'candidate' && p.kind === 'force'), req: () => S.res.intel >= 30 ? null : '諜報30以上が必要',
     run: async () => {
@@ -1196,7 +1345,7 @@ async function gameOver(kind) {
   await Cine.ending(lines, g.title, false);
   await UI.final({ title: g.title, rank: '敗北', desc: lines.join('<br>') + `<br><br>${yearStr(S.year)}・${S.age}歳`, win: false });
 }
-function heirOk(h) { return !!h && h.status === 'active' && h.loyalty >= 50 && (h.role === 'apprentice' || (h.role === 'official' && (h.post === 'vice' || h.post === 'military'))); }
+function heirOk(h) { if (h && isNewEmp(h) && h.status === 'active') return true; return !!h && h.status === 'active' && h.loyalty >= 50 && (h.role === 'apprentice' || (h.role === 'official' && (h.post === 'vice' || h.post === 'military'))); }
 function evaluate() {
   const heir = S.heir ? P(S.heir) : null;
   return [
@@ -1216,7 +1365,8 @@ async function naturalDeath() {
   const routes = { vote: '不信任決議', election: '選挙', scandal: '醜聞の暴露', assassinate: '暗殺' };
   const eroutes = { speech: 'ジェダイ粛清と演説', legal: '元老院の合法的改編', coup: '軍事クーデター' };
   const lines = [`${yearStr(S.year)}、銀河皇帝パルパティーンは${S.age}歳で崩御した。`, '死因は──老衰。シスの暗黒卿としては、異例の最期であった。'];
-  if (goals[3].ok) {
+  if (goals[3].ok && isNewEmp(heir)) lines.push(`すでに生前に帝位を譲っていた新皇帝${dn(heir)}のもと、帝国は小揺るぎもしなかった。`, '大帝の遺した組織と意志は、そのまま受け継がれた。');
+  else if (goals[3].ok) {
     if (heir.role === 'apprentice') lines.push(`玉座は弟子${dn(heir)}へと受け継がれた。`, 'シスの皇帝による支配は、なお続く。');
     else lines.push(`玉座は${heir.name}へと受け継がれた。`, 'フォースなき「人の帝国」が、新たな時代を刻み始める。');
   } else lines.push('しかし、玉座を継ぐべき者はいなかった。', ...(S.flags.empire ? ['遺言に従い「コンティンジェンシー計画」が発動し、帝国は自らを焼き尽くしていった……。'] : []));
@@ -1239,6 +1389,7 @@ function load() {
       if (!s.guards) { s.guards = []; s.guardSeq = 0; }
       s.troops = s.troops || { emperor: 0 }; s.captives = s.captives || 0; s.inqCorps = s.inqCorps || 0;
       s.rightHand = s.rightHand || { id: null, goal: 'power' }; s.exegol = s.exegol || { started: false, progress: 0 };
+      if (!s.depts) { s.depts = []; s.deptSeq = 0; s.org = { supreme: null, free: s.flags.empire ? 3 : 0 }; s.isd = 0; s.quality = 0; s.newEmperor = null; }
       s.people.forEach(p => { if (p.rank == null) { p.rank = (PEOPLE[p.id] && PEOPLE[p.id].rank) || 1; p.merit = 0; } });
     }
     return s;
