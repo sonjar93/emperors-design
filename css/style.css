@@ -475,3 +475,7 @@ table.cmp { border-collapse: collapse; margin: 8px 0; font-size: 13px; } table.c
 
 /* ダブルタップでのズームを防ぐ */
 html, body, button, select, input, .btn { touch-action: manipulation; }
+
+.fisc { font-size: 11px; margin: -4px 0 8px; color: #9aa; }
+.fisc.neg { color: #e46a5a; }
+.fisc.pos { color: #7fbf7f; }

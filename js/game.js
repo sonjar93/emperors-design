@@ -431,7 +431,24 @@ function income() {
   if (S.doctrine === 'benevolent' || S.doctrine === 'militarism') v -= 10;
   if (S.doctrine === 'alliance') v += 5;
   if (S.flags.senateDissolved) v += 10;
+  v += imperialTax();
   return Math.max(5, v);
+}
+/* 帝国の税収：支配の行き届いた星系ほど多く納める */
+function imperialTax() {
+  if (!S.flags.empire) return 0;
+  return Math.round(livePlanets().reduce((t, p) => t + p.control, 0) / 100 * 7);
+}
+/* 一年の収支の見込み（予算・近衛兵・直属部隊・艦隊・部署・国債） */
+function fiscalOutlook() {
+  const inc = income();
+  const ng = S.guards ? S.guards.filter(g => g.alive).length : 0;
+  const tt = typeof troopTotal === 'function' ? troopTotal() : 0;
+  const ships = S.ships ? Math.round(S.ships.designs.reduce((t, d) => t + d.count * d.cost * SHIP_UPKEEP, 0)) : 0;
+  const depts = (S.depts || []).reduce((t, d) => t + deptUpkeep(d.v), 0);
+  const debt = Math.min(S.debt || 0, 180);
+  const exp = 25 + ng * 2 + Math.ceil(tt / 8) + ships + depts + debt;
+  return { inc, exp, parts: { 予算: 25, 近衛兵: ng * 2, 直属部隊: Math.ceil(tt / 8), 艦隊: ships, 部署: depts, 国債: debt } };
 }
 function agingDecline() {
   const a = S.age;
@@ -481,7 +498,8 @@ async function monthTick() {
     if (newYear) {   // 会計年度
       postEffects(rep);
       factionTick(rep);
-      const inc = income(); add('credits', inc); rep.push(`歳入 +${inc}`);
+      const inc = income(), tax = imperialTax(); add('credits', inc); rep.push(`歳入 +${inc}${tax ? `（うち帝国の税収 ${tax}）` : ''}`);
+      if (S.flags.empire && S.res.support < 40) { const g = S.res.support < 20 ? 4 : 2; add('support', g); rep.push(`民は帝国の秩序に慣れていく（支持 +${g}）`); }
       const B = BUDGETS[S.budget];
       if (S.res.credits >= 25) { S.res.credits -= 25; rep.push('予算執行：' + B.apply()); S.brokeYears = 0; }
       else if (S.flags.chancellor) { S.brokeYears++; rep.push(`⚠ 国庫が尽き、予算も兵の給与も払えない（${S.brokeYears}年目）。3年続けば軍が反乱を起こす`); if (S.brokeYears >= 3) { S.over = true; S.cause = 'bankrupt'; } }
@@ -799,8 +817,9 @@ function shipTick(rep) {
   }
   S.ships.queue = S.ships.queue.filter(q => q.left > 0);
 }
+const SHIP_UPKEEP = 0.03;   // 艦の年間維持費＝建造費の3%
 function shipUpkeep(rep) {
-  const up = Math.round(S.ships.designs.reduce((t, d) => t + d.count * d.cost * 0.05, 0));
+  const up = Math.round(S.ships.designs.reduce((t, d) => t + d.count * d.cost * SHIP_UPKEEP, 0));
   if (!up) return;
   if (S.res.credits >= up) { add('credits', -up); rep.push(`艦隊の維持費 -${up}`); }
   else { const big = S.ships.designs.filter(d => d.count && d.cat !== 'shuttle').sort((a, b) => b.cost - a.cost)[0]; if (big) { big.count--; rep.push(`⚠ 艦隊の維持費が払えず、${big.name}1隻が退役した`); } }
@@ -814,6 +833,7 @@ function assignShuttle(owner, id) {
   S.ships.shuttle[owner] = id; return null;
 }
 
+function levyAmount() { return 40 + Math.round(S.res.support / 2) + (S.flags.empire ? Math.round(S.res.fear / 2) : 0); }
 /* ====== 帝国時代の政策の毎年の効果 ====== */
 function imperialPolicies(rep) {
   const out = [];
@@ -851,7 +871,7 @@ const DEPT_MAX = 8;
 function deptLevel(v) { return v / 10; }                       // スライダー 0..50 → 規模 0..5
 function deptHeads(v) { return Math.round(Math.pow(10, 4 + v / 10)); }   // 1万〜10億人
 function fmtHeads(n) { return n >= 1e8 ? `${(n / 1e8).toFixed(n >= 1e9 ? 0 : 1)}億人` : `${Math.round(n / 1e4).toLocaleString()}万人`; }
-function deptUpkeep(v) { return Math.round(5 * Math.pow(1.8, v / 10)); }
+function deptUpkeep(v) { return Math.round(4 * Math.pow(1.55, v / 10)); }
 function deptReq(v) { return v >= 40 ? 5 : v >= 20 ? 4 : 3; }   // 大きな部署ほど高い階級の長官が要る
 const DEPUTY_REQ = 2;
 function deptOf(p) { return (S.depts || []).find(d => d.chief === p.id || d.deputies.includes(p.id)); }
@@ -1248,8 +1268,8 @@ const ACTIONS = [
       S.exegol.started = true; S.exegol.progress = 5;
       return '「シス・エターナル」が密かに動き始めた。毎年器の研究が進む（兵器開発局長の技術で加速。行幸でも進む）。';
     } },
-  { id: 'levy', name: '特別税の徴収', icon: '💰', desc: () => `星系に臨時の税を課す。クレジット +${40 + Math.round(S.res.support / 2)}（支持 -6・反乱の怒り +6）`,
-    show: () => S.flags.chancellor, run: async () => { const k = 40 + Math.round(S.res.support / 2); S.rebels.anger += 6; return fx({ credits: k, support: -6 }, '臨時税が課された。'); } },
+  { id: 'levy', name: '特別税の徴収', icon: '💰', desc: () => S.flags.empire ? `恐怖を後ろ盾に臨時の税を取り立てる。クレジット +${levyAmount()}（支持 -3・恐怖 +2・反乱の怒り +4）` : `星系に臨時の税を課す。クレジット +${levyAmount()}（支持 -6・反乱の怒り +6）`,
+    show: () => S.flags.chancellor, run: async () => { const k = levyAmount(); if (S.flags.empire) { S.rebels.anger += 4; return fx({ credits: k, support: -3, fear: 2 }, '帝国の徴税官たちが星系を回った。'); } S.rebels.anger += 6; return fx({ credits: k, support: -6 }, '臨時税が課された。'); } },
   { id: 'bonds', name: '国債の発行', icon: '📜', desc: () => `クレジット120を借りる。毎月15ずつ自動返済（総額150）。払えないと銀行グループとの関係が悪化する。現在の残高 ${S.debt}`,
     show: () => S.flags.chancellor, req: () => S.debt >= 150 ? '返済が済むまで新たな国債は発行できない' : null,
     run: async () => { S.debt += 150; rel('bank', 3); return fx({ credits: 120 }, '国債が発行された。'); } },

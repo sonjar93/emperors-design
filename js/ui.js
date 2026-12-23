@@ -41,10 +41,16 @@ const UI = (() => {
     const b = root.querySelector('#budget');
     if (b) b.onchange = e => { S.budget = e.target.value; save(); toast('予算方針を「' + BUDGETS[S.budget].name + '」に定めた'); };
   }
+  function fiscalLine() {
+    if (!S.flags.chancellor) return '';
+    const f = fiscalOutlook(), net = f.inc - f.exp;
+    const tip = Object.entries(f.parts).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join('・');
+    return `<div class="fisc ${net < 0 ? 'neg' : 'pos'}" title="歳出の内訳：${tip}">年の収支見込み ${net >= 0 ? '+' : ''}${net}（歳入 ${f.inc} / 歳出 ${f.exp}）</div>`;
+  }
   function leftHTML() {
     const r = S.res;
     let h = `<h3 class="serif">帝国の情勢</h3>
-      ${bar('クレジット', r.credits, 400, 'gold')}${bar('支持', r.support)}${bar('恐怖', r.fear, 100, 'red')}
+      ${bar('クレジット', r.credits, 400, 'gold')}${fiscalLine()}${bar('支持', r.support)}${bar('恐怖', r.fear, 100, 'red')}
       ${bar('軍事力', r.military, 200)}${bar('諜報', r.intel)}${bar('暗黒面', r.darkside, 100, 'red')}
       ${bar(`健康（上限 ${maxHealth()}）`, r.health, 100, r.health < 30 ? 'warn' : 'green')}`;
     if (!S.flags.order66) h += bar('疑念（100で正体露見）', r.exposure, 100, 'warn');
