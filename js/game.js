@@ -825,6 +825,7 @@ function imperialPolicies(rep) {
   if (S.flags.ilumMining && S.flags.ds === 1) { S.ds.progress = Math.min(100, S.ds.progress + 3); out.push('イラムのカイバー：建造 +3%'); }
   if (S.flags.tarkinDoctrine) { add('fear', 2); S.rebels.anger += 1; out.push('ターキン・ドクトリン：恐怖 +2'); }
   if (S.flags.huttPact) { add('credits', 6); out.push('ハットとの協定：クレジット +6'); }
+  if (S.flags.igbc) { add('credits', 8); out.push('銀行グループ監督：クレジット +8'); }
   if (S.flags.rulingCouncil) { add('support', 1); add('intel', 2); out.push('統治評議会：支持 +1・諜報 +2'); }
   if (out.length) rep.push('【帝国の政策】' + out.join('／'));
 }
@@ -1043,7 +1044,7 @@ function foundEmpire(route) {
 const ACTIONS = [
   /* --- 最高議長への道（いずれか一つ） --- */
   { id: 'vote', grand: true, route: 'chancellor', name: '不信任決議を誘導', icon: '⚖', desc: '危機に乗じて現議長を失脚させ、同情票で議長の座を得る。',
-    show: () => !S.flags.chancellor, req: () => S.res.support >= 55 ? null : `支持55以上が必要（現在${S.res.support}）`,
+    show: () => !S.flags.chancellor, req: () => { const need = S.flags.valorumWeak ? 50 : 55; return S.res.support >= need ? null : `支持${need}以上が必要（現在${S.res.support}）`; },
     run: async () => {
       const sb = await speechBonus('chancellor', '元老院での演説');
       await chanSenate([{ who: '元老院副議長', text: '「投票の結果、新たな最高議長が選出されました」' }, { who: '', text: '「ナブー選出、パルパティーン議員です！」' }, { who: 'パルパティーン', text: '「私は誓おう。この共和国を、強く、安全なものにすると」' }], '危機こそ好機');
@@ -1083,7 +1084,7 @@ const ACTIONS = [
       return fx({ exposure: 40, support: -8 }, `暗殺は失敗した！ ${dn(a)}は警護のジェダイと交戦し、深手を負って逃げ帰った（成功率 ${Math.round(p * 100)}%）。`);
     } },
   /* --- 戦争 --- */
-  { id: 'clones', grand: true, name: 'クローン軍の接収', icon: '🧬', cost: 60, desc: 'カミーノで密かに製造されたクローン軍を共和国軍として手に入れる。',
+  { id: 'clones', grand: true, name: 'クローン軍の接収', icon: '🧬', get cost() { return S.flags.kaminoErased ? 30 : 60; }, desc: 'カミーノで密かに製造されたクローン軍を共和国軍として手に入れる。',
     show: () => S.flags.chancellor && !S.flags.clonesOrdered && !S.flags.empire,
     run: async () => {
       await Cine.arrival(arrivalOpts('kamino', 'カミーノ ─ ティポカ・シティ', [{ who: 'カミーノ首相', text: '「議長閣下、クローン兵二十万、すでに準備は整っております」' }, { who: 'パルパティーン', text: '「素晴らしい。共和国は良き盾を得た」' }]));
@@ -1107,7 +1108,7 @@ const ACTIONS = [
     show: () => (S.flags.emergency || S.flags.empire) && !S.flags.order66 && S.flags.clonesOrdered,
     req: () => (!S.flags.empire && S.year < S.flags.warYear + 3) ? `戦争が長引きジェダイが疲弊するまで待て（${yearStr(S.flags.warYear + 3)}以降）` : (act('anakin') || S.res.military >= 70) ? null : 'ベイダーを従えるか、軍事力70以上が必要',
     run: async () => {
-      const surv = Math.max(8, Math.round(40 + S.jedi.count / 200 - S.res.military / 3 - (act('anakin') ? 20 : 0)));
+      const surv = Math.max(5, Math.round(40 + S.jedi.count / 200 - S.res.military / 3 - (act('anakin') ? 20 : 0) + (S.flags.inhibitorChips ? -15 : S.seen.inhibitor_chips ? 15 : 0)));
       await Cine.order66(surv);
       S.flags.order66 = true; S.jedi.count = surv; S.res.exposure = 0;
       if (!S.flags.empire) S.separatists = 0;
