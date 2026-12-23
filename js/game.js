@@ -392,7 +392,7 @@ function plotStrike(a) {
       const g = S.guarded ? act(S.guarded) : apprentice();
       const chance = 0.35 + S.res.fear / 400 + (g ? g.s.force / 250 : 0) + (S.res.darkside / 400) + guardPower('emperor') / 900 + troopsOf('emperor') / 250 - troopsOf(a.id) / 200;
       if (Math.random() < chance) { kill(a); add('military', -15); return `✝ ${a.name}が軍を率いて宮殿を包囲した！ しかし${g ? dn(g) + 'と' : ''}${guardTitle()}が反乱を鎮圧し、${a.name}は処刑された（軍事力 -15）。`; }
-      S.over = true; S.cause = 'coup'; S.traitor = a.name; return `${a.name}の軍が宮殿を制圧した──`;
+      S.over = true; S.cause = 'coup'; S.traitor = a.name; S.traitorId = a.id; return `${a.name}の軍が宮殿を制圧した──`;
     }
     kill(a); add('credits', -40); add('intel', -10);
     return `⚠ ${a.name}は機密と国庫の金を持ち出して逃亡した（クレジット -40 / 諜報 -10）。`;
@@ -432,6 +432,8 @@ function income() {
   if (S.doctrine === 'alliance') v += 5;
   if (S.flags.senateDissolved) v += 10;
   v += imperialTax();
+  if (S.flags.centralBank) v += 15;
+  if (S.inflation) v = Math.round(v * (1 - Math.min(60, S.inflation) / 150));
   return Math.max(5, v);
 }
 /* 帝国の税収：支配の行き届いた星系ほど多く納める */
@@ -473,11 +475,20 @@ function monthsToAp() { return S.ap >= S.apMax ? 0 : Math.ceil((1 - (S.apProg ||
 
 /* ====== 時の流れ：ひと月ごとの処理 ======
    年に一度の仕事は月ごとに分散させる：1月＝会計年度・加齢、4月＝戦況と反乱、7月＝尋問と右腕、9月＝新皇帝、12月＝年の締め */
+function musicAuto() {
+  if (S.crisis) return 'crisis';
+  if (!S.flags.chancellor) return 'republic';
+  if (!S.flags.empire) return S.flags.warStarted && !S.flags.warEnded ? 'war' : 'intrigue';
+  if (S.rebels.active && !S.rebels.crushed && S.rebels.strength >= 60) return 'war';
+  if (S.exegol.started || S.res.darkside >= 90) return S.year % 2 ? 'darkside' : 'empire';
+  return 'empire';
+}
 async function monthTick() {
   if (busy || S.over || S.ended) return;
   busy = true; quietPops = true;
   const rep = [];
   S.month = (S.month || 1) + 1; S.mabs = (S.mabs || 0) + 1;
+  if (S.month === 1 || S.month === 7) Sound.refreshMusic();
   const newYear = S.month > 12; if (newYear) S.month = 1;
   const M = S.month;
   // 勅命は時とともに溜まる
@@ -498,6 +509,7 @@ async function monthTick() {
     if (newYear) {   // 会計年度
       postEffects(rep);
       factionTick(rep);
+      if (S.inflation) { S.inflation = Math.max(0, S.inflation - 6); }
       const inc = income(), tax = imperialTax(); add('credits', inc); rep.push(`歳入 +${inc}${tax ? `（うち帝国の税収 ${tax}）` : ''}`);
       if (S.flags.empire && S.res.support < 40) { const g = S.res.support < 20 ? 4 : 2; add('support', g); rep.push(`民は帝国の秩序に慣れていく（支持 +${g}）`); }
       const B = BUDGETS[S.budget];
@@ -607,9 +619,11 @@ function app_dooku_active() { return !!act('dooku'); }
 
 async function checkEnd() {
   if (S.ended) return true;
+  if (!S.over && S.rebels.active && S.rebels.strength >= 100 && canLastStand('rebels')) { S.over = true; S.cause = 'rebels'; }
+  if (S.over && canLastStand(S.cause)) { if (await lastStand(S.cause)) return false; if (S.ended) return true; }
   if (S.over) { if (await tryRebirth(S.cause || 'fallen')) return false; await gameOver(S.cause || 'fallen'); return true; }
   if (S.res.health <= 0 || S.age >= 105) {
-    const nat = S.cause === 'age' || S.age >= 105;
+    const nat = S.cause === 'age' || S.age >= 105 || (!S.cause && S.age >= 85);
     if (await tryRebirth(nat ? 'age' : 'fallen')) return false;
     if (nat) await naturalDeath(); else await gameOver('fallen');
     return true;
@@ -1021,7 +1035,7 @@ function rightHandTick(rep) {
 }
 
 /* ---- 魂の転移（エグゼゴルのクローン体） ---- */
-const REBIRTHABLE = ['fallen', 'betrayed', 'shaft', 'endor', 'coup', 'exposed', 'age'];
+const REBIRTHABLE = ['fall', 'fallen', 'betrayed', 'shaft', 'endor', 'coup', 'exposed', 'age'];
 async function tryRebirth(kind) {
   if (!S.exegol || S.exegol.progress < 100 || S.flags.reborn || !REBIRTHABLE.includes(kind)) return false;
   const natural = kind === 'age';
@@ -1177,7 +1191,7 @@ const ACTIONS = [
       S.flags.ds = 1; S.ds.progress = 5; return '建造が始まった。行幸すれば建造が大きく進む。';
     } },
   { id: 'superlaser', grand: true, name: '惑星破壊', icon: '✸', desc: 'デス・スターの主砲で惑星を消し去り、銀河を恐怖で支配する。',
-    show: () => S.flags.ds === 2, req: () => S.flags.firedThisYear === S.year ? '主砲の再充填中（年1回）' : livePlanets().filter(p => p.id !== 'coruscant' && p.id !== 'naboo').length ? null : '標的となる惑星がない',
+    show: () => S.flags.ds === 2 || S.flags.ds2 === 2, req: () => S.flags.firedThisYear === S.year && !(S.flags.ds === 2 && S.flags.ds2 === 2 && S.flags.firedTwice !== S.year) ? '主砲の再充填中（年1回・2基あれば2回）' : livePlanets().filter(p => p.id !== 'coruscant' && p.id !== 'naboo').length ? null : '標的となる惑星がない',
     run: async () => {
       const targets = livePlanets().filter(p => p.id !== 'coruscant' && p.id !== 'naboo');
       const idx = await UI.modal({ portrait: 'tarkin', speaker: 'デス・スター司令部', title: '標的の選定', body: '陛下、標的をお選びください。反乱軍の秘密基地を撃てば、反乱同盟に致命傷を与えられます。<br>その星と縁の深い勢力は帝国を憎むでしょう。',
@@ -1188,7 +1202,7 @@ const ACTIONS = [
       if (as < 0.3) { S.flags.firedThisYear = S.year; p.control = Math.max(0, p.control - 30); S.factions.forEach(f => { if (fdef(f.id).planet === p.id) f.rel = clamp100(f.rel - 25); });
         return fx({ fear: 8, support: -4 }, `照準がずれ、主砲は${p.name}の地表をかすめただけだった（${Math.round(as * 100)}点）。星は残ったが、恐怖は広がった。`); }
       await Cine.superlaser(p.name);
-      p.destroyed = true; S.flags.planetKilled = true; S.flags.firedThisYear = S.year;
+      p.destroyed = true; S.flags.planetKilled = true; if (S.flags.firedThisYear === S.year) S.flags.firedTwice = S.year; S.flags.firedThisYear = S.year;
       S.factions.forEach(f => { if (fdef(f.id).planet === p.id) { f.rel = 0; f.treaty = false; } else f.rel = clamp100(f.rel - 5); });
       let extra = '';
       if (S.rebels.active && S.rebels.base === p.id && S.rebels.baseFound) {
@@ -1203,8 +1217,8 @@ const ACTIONS = [
     run: async () => {
       const bp = planet(S.rebels.base);
       const as = await MG.aim({ target: `${bp.name}の反乱軍基地`, title: '艦隊砲撃 照準', color: '#4a6a8a' });
-      await Cine.card([{ text: `帝国艦隊、${bp.name}星系へ。` }, { text: 'スター・デストロイヤーの群れが、反乱軍の拠点を包囲する──' }], { glow: '#2a3a8a' });
       const mine = S.res.military / 3 + (S.flags.ds === 2 ? 15 : 0) + R(0, 40) + (act('anakin') ? 10 : 0) + militaryBonus() / 2 + (as - 0.5) * 40 + troopTotal() / 6 + fleetPower() / 8, theirs = S.rebels.strength + 45 + R(0, 40);
+      await siegeCine(bp, { enemy: true, win: mine >= theirs, result: mine >= theirs ? `${bp.name}、制圧` : '攻撃は退けられた', sub: '反乱軍基地への総攻撃' });
       S.rebels.baseFound = false; S.rebels.base = nextBase(bp.id);
       if (mine >= theirs) {
         S.rebels.strength = Math.max(0, S.rebels.strength - 30); bp.control = Math.min(100, bp.control + 30); S.rebels.basesLost = (S.rebels.basesLost || 0) + 1;
@@ -1214,12 +1228,28 @@ const ACTIONS = [
       return fx({ military: -20, fear: -4 }, '攻撃は失敗した。反乱軍は撤退し、別の星系に姿を消した。');
     } },
   { id: 'ds2', grand: true, name: '第二デス・スター建造', icon: '◎', cost: 120, desc: 'エンドアの軌道上に、より巨大な第二デス・スターを建造する。',
-    show: () => S.flags.ds === 3 && !S.flags.ds2,
-    run: async () => { S.flags.ds2 = 1; S.ds2.progress = 5; return '森の衛星エンドアの軌道上で、第二デス・スターの建造が始まった。'; } },
+    show: () => (S.flags.ds === 3 || S.flags.ds === 2) && !S.flags.ds2,
+    run: async () => { S.flags.ds2 = 1; S.ds2.progress = 5; return S.flags.ds === 2 ? '初代デス・スターが健在のまま、森の衛星エンドアの軌道上で2基目──さらに巨大な第二デス・スターの建造が始まった。' : '森の衛星エンドアの軌道上で、第二デス・スターの建造が始まった。'; } },
   { id: 'endor', grand: true, name: 'エンドアの罠', icon: '🕸', desc: '未完成の第二デス・スターを囮に、反乱軍艦隊を誘い込み一網打尽にする。',
-    show: () => S.flags.ds2 === 1 && S.rebels.active && !S.rebels.crushed && !S.flags.endorDone,
-    req: () => S.ds2.progress >= 60 ? null : `第二デス・スター建造60%以上が必要（現在${S.ds2.progress}%）`,
+    show: () => (S.flags.ds2 === 1 || S.flags.ds2 === 2) && S.rebels.active && !S.rebels.crushed && !S.flags.endorDone,
+    req: () => S.ds2.progress >= 60 || S.flags.ds2 === 2 ? null : `第二デス・スター建造60%以上が必要（現在${S.ds2.progress}%）`,
     run: async () => endorTrap() },
+  { id: 'review', grand: true, name: '帝国軍の観閲式', icon: '🎖', cost: 20, desc: () => `帝都の上空に艦隊を並べ、地上部隊を行進させて帝国の威容を銀河に示す（年1回）。艦隊と兵が多いほど効果が大きい。いまなら 恐怖 +${reviewGain().fear}・支持 +${reviewGain().support}`,
+    show: () => S.flags.empire, req: () => S.flags.reviewYear === S.year ? '今年の観閲式はすでに行われた' : null,
+    run: async () => {
+      S.flags.reviewYear = S.year; const g = reviewGain();
+      await siegeCine(planet('coruscant'), { review: true, sub: '帝国軍 観閲式', result: '帝国万歳！', win: true });
+      S.rebels.anger += 2; return fx({ fear: g.fear, support: g.support }, `銀河中のホロネットが、帝国軍の威容を映し出した（艦隊戦力 ${fleetPower()}・地上部隊 ${troopTotal()}）。`);
+    } },
+  { id: 'central_bank', grand: true, name: '帝国中央銀行の設立', icon: '🏦', desc: () => `銀行グループを帝国の管理下に置き、自ら通貨を発行できるようにする。以後、毎年の歳入 +15・「帝国クレジットの増刷」が可能に。${S.debt ? `残っている国債${S.debt}は帳消しになる。` : ''}（銀行グループとの関係 -20／関係60以上なら穏便に移行し -5）`,
+    show: () => S.flags.empire && !S.flags.centralBank,
+    run: async () => {
+      S.flags.centralBank = true; const soft = fac('bank').rel >= 60; rel('bank', soft ? -5 : -20); const d = S.debt; S.debt = 0;
+      return fx({ credits: 40 }, `ムーニリンストの金庫は帝国の管理下に入った。${soft ? '銀行グループは渋々これを受け入れた。' : '銀行家たちは怒りに震えた。'}${d ? `国債${d}は帳消しになった。` : ''}`);
+    } },
+  { id: 'mint', name: '帝国クレジットの増刷', icon: '🪙', desc: () => `中央銀行に新たなクレジットを刷らせる。クレジット +${mintAmount()}（物価の上昇 +12：上がるほど毎年の歳入が目減りし、支持も下がる。現在 ${S.inflation || 0}・毎年 -6 ずつ落ち着く）`,
+    show: () => S.flags.centralBank,
+    run: async () => { const k = mintAmount(); S.inflation = (S.inflation || 0) + 12; const sp = S.inflation >= 36 ? -3 : S.inflation >= 24 ? -1 : 0; return fx({ credits: k, support: sp }, S.inflation >= 36 ? '刷られたクレジットが市場にあふれ、民は物価の高騰に苦しんでいる。' : '新たな帝国クレジットが刷られた。'); } },
   { id: 'doctrine', name: '国家方針の転換', icon: '🧭', modal: true, desc: () => `現在：${S.doctrine ? DOCTRINES[S.doctrine].name : '未定'}`, show: () => S.flags.empire,
     run: async () => {
       const keys = Object.keys(DOCTRINES);
@@ -1420,6 +1450,7 @@ function arrivalOpts(theme, place, lines, sub) {
   return {
     theme, place, lines, sub: sub || yearStr(S.year),
     troop: troopKind(), royal: emp,
+    cols: Math.max(3, Math.min(9, 3 + Math.floor(troopTotal() / 15))), rear: troopTotal() >= 30 ? Math.floor(troopTotal() / 25) : 0,
     kneeler: emp && act('anakin') ? 'vader' : 'officer',
     announce: emp ? '皇帝陛下、ご到着！' : S.flags.chancellor ? '最高議長閣下、ご到着！' : 'パルパティーン議員、ご到着',
   };
@@ -1510,8 +1541,97 @@ const GAMEOVER = {
   coup: { title: 'クーデター', lines: () => [`${S.traitor || '軍司令官'}の艦隊が帝都を制圧した。`, '玉座の間に、軍靴の音が響く。', '人を信じすぎたシスは、人に裏切られた。'] },
   shaft: { title: '選ばれし者の帰還', lines: ['ベイダーは主を頭上高く抱え上げた。', 'そして──反応炉の深淵へと投げ落とした。', '選ばれし者は、フォースにバランスをもたらした。'] },
   betrayed: { title: '弟子の裏切り', lines: () => [`${S.traitor || '弟子'}の刃が、師を貫いた。`, 'それこそがシスの道──', '弟子はいつか、師を超えるのだ。'] },
+  fall: { title: '帝国の落日', lines: () => ['刺客の刃は、ついに皇帝に届いた。', '主を失った帝国は、たちまち分裂していった。', ...((S.successor && S.successor.lines) || []), `銀河の覇者となったのは──${(S.successor && S.successor.name) || '新たな勢力'}であった。`] },
   endor: { title: 'エンドアに死す', lines: ['第二デス・スターは炎に包まれた。', '脱出艇は間に合わなかった。', '皇帝は、自らの罠の中で果てた。'] },
 };
+function mintAmount() { return Math.max(30, 90 - Math.round((S.inflation || 0) * 0.8)); }
+function reviewGain() { const p = fleetPower(), t = troopTotal(); return { fear: Math.min(12, 2 + Math.round(p / 25) + Math.round(t / 40)), support: Math.min(8, 1 + Math.round(p / 40) + Math.round(t / 60)) }; }
+function fleetCounts() {
+  const c = { sd: 0, ssd: 0, fighters: 0 };
+  for (const d of S.ships.designs) { const k = d.cat === 'fighter' ? 'fighters' : d.cat; if (c[k] !== undefined) c[k] += d.count; }
+  return c;
+}
+function siegeCine(p, o = {}) {
+  const c = fleetCounts();
+  return Cine.siege({ place: p ? p.name : '', theme: p ? p.theme : 'desert', ...c, troops: troopTotal(), troop: troopKind(), planetGrad: !p ? 'g-planet' : ['desert'].includes(p.theme) ? 'g-gas' : p.theme === 'mustafar' ? 'g-gas' : p.theme === 'ice' ? 'g-moon' : p.theme === 'forest' || p.theme === 'swamp' ? 'g-endor' : 'g-planet', ...o });
+}
+/* ====== 最後の抵抗：滅亡の淵で、育てた艦隊と兵で抗う ====== */
+const LASTSTAND_CAUSES = ['civilwar', 'bankrupt', 'rebels', 'coup'];
+function canLastStand(cause) { return S.flags.empire && !S.ended && LASTSTAND_CAUSES.includes(cause) && (S.lastStandAt ?? -99) <= S.year - 10; }
+function successorPower() {
+  const amb = S.people.filter(p => p.status === 'active' && p.role && p.kind !== 'force' && p.ambition >= 60).sort((a, b) => b.ambition + b.s.command - a.ambition - a.s.command)[0];
+  if (S.cause === 'coup' && S.traitor) return { name: `${S.traitor}の軍事政権`, lines: [`宮殿を制した${S.traitor}は「帝国の守護者」を名乗った。`, 'だがモフたちはそれを認めず、帝国は軍閥の群れへと砕け散った。'] };
+  if (S.rebels.active && !S.rebels.crushed && S.rebels.strength >= 40) return { name: '新共和国', lines: ['反乱同盟は解放した星系を束ね、「新共和国」を宣言した。', '帝国の残党は辺境に追いやられ、かつての版図の一隅を守るだけの弱小勢力となった。'] };
+  if (amb) return { name: `${amb.name}の軍閥`, lines: [`${amb.name}は皇帝の遺した艦隊を掌握し、自らの旗を掲げた。`, 'コルサントに残った帝国政府は、名ばかりの弱小勢力に落ちぶれた。'] };
+  const f = S.factions.slice().sort((a, b) => a.rel - b.rel)[0];
+  const nm = { trade: '通商連合の企業連合', bank: 'インターギャラクティック銀行グループ', hutt: 'ハット・カルテル', kuat: 'クワット艦隊財閥', wookiee: 'キャッシーク解放同盟', mon: 'モン・カラマリ連合' }[f && f.id] || '辺境の諸勢力';
+  return { name: nm, lines: [`混乱に乗じて、${nm}が銀河の交易路を次々と押さえていった。`, '帝国はコルサントとその周辺を治めるだけの弱小勢力となり、銀河の覇権は新たな者の手に移った。'] };
+}
+async function lastStand(cause) {
+  busy = true; S.over = false; S.crisis = true; Sound.refreshMusic();
+  const intro = {
+    civilwar: ['諸勢力が帝国に背を向け、各地で反乱の火の手が上がった。', '陛下──まだ、終わりではございません。'],
+    bankrupt: ['給与の途絶えた軍の一部が反乱を起こし、星系が次々と離反していく。', '忠誠を保つ艦隊を集め、反逆者を討つほかございません。'],
+    rebels: ['反乱同盟の総攻撃が始まった。', '帝国の版図が、音を立てて崩れていく──'],
+    coup: [`${S.traitor || '反逆者'}の軍が帝都に迫っている。`, '忠実な艦隊はまだ陛下の命を待っております。'],
+  }[cause];
+  await Cine.card([{ text: intro[0] }, { text: intro[1], cls: 'red' }], { title: '帝国存亡の危機', sub: yearStr(S.year), glow: '#8a1a1a' });
+  const c = fleetCounts();
+  const fronts = cause === 'coup' ? [planet('coruscant')] : livePlanets().filter(p => p.id !== 'coruscant').sort((a, b) => a.control - b.control).slice(0, 3);
+  let wins = 0; const need = Math.ceil(fronts.length * 2 / 3);
+  for (let i = 0; i < fronts.length; i++) {
+    const p = fronts[i];
+    const foe = cause === 'coup' ? `${S.traitor || '反逆者'}の艦隊` : cause === 'rebels' ? '反乱同盟軍' : '反乱した星系軍';
+    const mine = Math.round(fleetPower() / 3 + troopTotal() / 3 + S.res.military / 4 + militaryBonus() + (S.flags.ds === 2 || S.flags.ds2 === 2 ? 15 : 0));
+    const theirs = Math.round(35 + (cause === 'rebels' ? S.rebels.strength / 2 : 20) + (cause === 'coup' ? 25 : 0) + i * 6);
+    const ch = await UI.modal({ portrait: holder('military') ? holder('military').portrait || 'officer' : 'officer', speaker: '帝国軍司令部', title: `${p.name}──${foe}（${i + 1}/${fronts.length}）`,
+      body: `${p.name}が${foe}の手に落ちようとしています。<br>帝国の戦力：艦隊戦力 ${fleetPower()}（SD ${c.sd}・SSD ${c.ssd}・TIE ${c.fighters}個中隊）・地上部隊 ${troopTotal()}・軍事力 ${S.res.military}<br>見込み：<b>${mine >= theirs + 15 ? '優勢' : mine >= theirs - 10 ? '五分' : '劣勢'}</b>`,
+      choices: [{ label: '全艦隊と地上部隊で鎮圧に向かう', desc: '勝てば星系を取り戻す。負ければ艦と兵を失う' }, ...(S.flags.ds === 2 || S.flags.ds2 === 2 ? [{ label: 'デス・スターを差し向ける', desc: '確実に鎮圧するが、恐怖と怒りが激増する（支持 -8）' }] : []), { label: '見捨てる', desc: '戦力を温存し、この星系を手放す' }] });
+    const hasDS = S.flags.ds === 2 || S.flags.ds2 === 2;
+    if (ch === 0) {
+      const as = await MG.aim({ target: `${p.name}の${foe}`, title: '艦隊砲撃 照準', color: '#4a6a8a' });
+      const win = mine + R(0, 35) + (as - 0.5) * 30 >= theirs + R(0, 35);
+      await siegeCine(p, { enemy: true, win, result: win ? `${p.name}、鎮圧` : `${p.name}、陥落`, sub: '反乱鎮圧' });
+      if (win) { wins++; p.control = Math.max(p.control, 60); add('fear', 4); log(`⚔ ${p.name}の反乱を鎮圧した`, 'rep'); }
+      else { p.control = 0; add('military', -12); const big = S.ships.designs.filter(d => d.count && d.cat === 'sd')[0]; if (big) big.count = Math.max(0, big.count - Math.max(1, Math.ceil(big.count / 5))); S.troops.emperor = Math.max(0, troopsOf('emperor') - 10); log(`⚔ ${p.name}での戦いに敗れ、艦と兵を失った`, 'rep'); }
+    } else if (ch === 1 && hasDS) {
+      await siegeCine(p, { enemy: true, win: true, result: `${p.name}、恐怖に屈す`, sub: 'デス・スター出撃', ground: false });
+      wins++; p.control = Math.max(p.control, 50); add('fear', 10); add('support', -8); S.rebels.anger += 15;
+    } else { p.control = 0; log(`${p.name}は帝国の手を離れた`, 'rep'); }
+  }
+  // 寝所への刺客
+  const ng = guardsOf('emperor').length;
+  const atk = 45 + (need - wins) * 18 + R(0, 40) + (cause === 'coup' ? 20 : 0);
+  const mode = await UI.modal({ portrait: 'guard', speaker: 'ロイヤル・ガード', title: '寝所に迫る刺客', body: `混乱に乗じ、${cause === 'coup' ? S.traitor + 'の放った' : '反逆者たちの'}刺客が陛下の寝所へ忍び込みました。<br>寝所を守るロイヤル・ガード：${ng}名`,
+    choices: [{ label: 'ガードに任せる', desc: '近衛兵の腕と忠誠を信じる' }, { label: '自らフォースの稲妻で迎え撃つ', desc: '暗黒面の力で返り討ちにする。だが傷を負うかもしれない' }] });
+  let def = guardPower('emperor') * 0.6 + S.res.darkside / 3 + R(0, 30) + (apprentice() ? 15 : 0);
+  if (mode === 1) { const sc = await MG.lightning({ foe: '刺客', portrait: 'officer' }); def += 20 + sc * 40; if (Math.random() < 0.4) hurt(R(5, 15)); }
+  const survived = def >= atk;
+  await Cine.bedchamber({ guards: ng, assassins: 4 + Math.max(0, need - wins) * 3, survived, who: cause === 'coup' ? `${S.traitor}の刺客` : '刺客' });
+  if (ng) guardLoss('emperor', survived ? R(0, 2) : ng);
+  S.crisis = false;
+  if (!survived) {
+    S.successor = successorPower(); S.lastStandAt = S.year;
+    busy = false; S.over = true; S.cause = 'fall'; return false;
+  }
+  S.lastStandAt = S.year; S.over = false; S.cause = null;
+  if (cause === 'coup' && S.traitorId) { const t = P(S.traitorId); if (t && t.status !== 'dead') kill(t); }
+  if (wins >= need) {
+    S.res.support = Math.max(S.res.support, 35); S.factions.forEach(f => { if (f.rel <= 20) f.rel = 26; });
+    if (S.rebels.active) S.rebels.strength = Math.min(S.rebels.strength, 55); S.rebels.anger = Math.max(0, S.rebels.anger - 30);
+    S.brokeYears = 0; S.res.credits = Math.max(S.res.credits, 80); add('fear', 10);
+    await Cine.card([{ text: '反乱は鎮圧され、刺客は斃れた。' }, { text: '反逆者の資産は没収され、帝国は再び立ち上がる。', cls: 'gold' }], { title: '帝国、健在なり', glow: '#8a6a1a', sound: Sound.fanfare });
+    log('【最後の抵抗】反乱を鎮圧し、帝国は危機を乗り越えた', 'grand');
+  } else {
+    S.res.support = Math.max(S.res.support, 25); S.factions.forEach(f => { if (f.rel <= 20) f.rel = 22; });
+    if (S.rebels.active) S.rebels.strength = Math.min(S.rebels.strength, 75); S.brokeYears = 0; S.res.credits = Math.max(S.res.credits, 40);
+    add('military', -15);
+    await Cine.card([{ text: '陛下は生き延びた。' }, { text: 'だが多くの星系を失い、帝国は深い傷を負った。', cls: 'red' }], { title: '落日の帝国', glow: '#5a1a1a' });
+    log('【最後の抵抗】陛下は生き延びたが、帝国は多くを失った', 'grand');
+  }
+  busy = false; Sound.refreshMusic(); UI.render(); save();
+  return true;
+}
 async function gameOver(kind) {
   if (S.ended) return; S.ended = true;
   S.over = true; busy = true;

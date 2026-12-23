@@ -82,6 +82,19 @@ const Cine = (() => {
     <circle cx="0" cy="-76" r="11" fill="#060607"/><ellipse cx="0" cy="-72" rx="4.5" ry="5.5" fill="#8f857a" opacity=".85"/>
     <line x1="12" y1="-44" x2="17" y2="0" stroke="#3a2e22" stroke-width="2"/>
   </g>
+  <g id="f-isd"><polygon points="0,0 150,-26 150,26" fill="#c9ced3" stroke="#6d747b" stroke-width="2"/><polygon points="0,0 150,0 150,26" fill="#9ba2a9"/>
+    <rect x="112" y="-38" width="26" height="14" fill="#b9bfc5" stroke="#6d747b"/><rect x="120" y="-48" width="12" height="10" fill="#c9ced3"/><line x1="30" y1="0" x2="150" y2="0" stroke="#6d747b" stroke-width="1.5"/>
+    <ellipse cx="152" cy="-10" rx="5" ry="6" fill="url(#g-engine)"/><ellipse cx="152" cy="10" rx="5" ry="6" fill="url(#g-engine)"/></g>
+  <g id="f-ssd"><polygon points="0,0 420,-20 420,20" fill="#3a3f46" stroke="#6d747b" stroke-width="2"/><rect x="360" y="-34" width="50" height="14" fill="#4a5058"/><rect x="380" y="-44" width="16" height="10" fill="#555b62"/>
+    ${'' /* エンジン */}<ellipse cx="422" cy="0" rx="8" ry="14" fill="url(#g-engine)"/></g>
+  <g id="f-tie"><rect x="-1.5" y="-7" width="3" height="14" fill="#666"/><rect x="5" y="-7" width="3" height="14" fill="#666"/><circle cx="3.2" cy="0" r="3" fill="#888"/></g>
+  <g id="f-rebel"><polygon points="0,0 14,-4 14,4" fill="#d8c8a8"/><line x1="4" y1="-6" x2="12" y2="6" stroke="#d8c8a8" stroke-width="1.5"/><line x1="4" y1="6" x2="12" y2="-6" stroke="#d8c8a8" stroke-width="1.5"/></g>
+  <g id="f-atat">
+    <rect x="-55" y="-150" width="110" height="46" rx="8" fill="#8a8f96" stroke="#5a5f66" stroke-width="2"/><rect x="55" y="-142" width="16" height="16" fill="#7a7f86"/>
+    <rect x="70" y="-150" width="44" height="30" rx="4" fill="#9a9fa6" stroke="#5a5f66" stroke-width="2"/><rect x="110" y="-132" width="10" height="4" fill="#333"/>
+    <rect x="-46" y="-106" width="11" height="106" fill="#7a7f86"/><rect x="-26" y="-106" width="11" height="106" fill="#6a6f76"/><rect x="20" y="-106" width="11" height="106" fill="#7a7f86"/><rect x="38" y="-106" width="11" height="106" fill="#6a6f76"/>
+    <rect x="-50" y="-6" width="19" height="6" fill="#555"/><rect x="16" y="-6" width="19" height="6" fill="#555"/></g>
+  <g id="f-assassin"><path d="M-12 0L-8 -60Q0 -76 8 -60L12 0Z" fill="#1c1a22" stroke="#6a2a2a" stroke-width="1.5"/><circle cx="0" cy="-70" r="8" fill="#1c1a22" stroke="#6a2a2a" stroke-width="1.5"/><line x1="10" y1="-40" x2="26" y2="-62" stroke="#ff3a2a" stroke-width="3" style="filter:drop-shadow(0 0 4px #f33)"/><rect x="-5" y="-72" width="10" height="2" fill="#c33"/></g>
   <g id="f-vader">
     <path d="M-22 0L-12 -66H12L22 0Z" fill="#050507"/>
     <rect x="-10" y="-66" width="20" height="40" rx="3" fill="#0e0e12"/><rect x="-6" y="-58" width="12" height="7" fill="#333"/>
@@ -175,17 +188,27 @@ const Cine = (() => {
     s += `<polygon points="770,430 830,430 1010,900 590,900" fill="#24262a" opacity=".7"/>`;
     return s;
   }
-  function troops(kind, royal) {
+  function troops(kind, royal, cols = 5) {
     let s = '';
     for (let i = 0; i < 6; i++) {
-      const y = 575 + i * 52 + i * i * 3, sc = 0.42 + i * 0.12, aisle = 150 + i * 62, sp = 48 * sc;
-      for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
+      const y = 575 + i * 52 + i * i * 3, sc = 0.42 + i * 0.12, aisle = 150 + i * 62, sp = (cols > 6 ? 40 : 48) * sc;
+      for (const side of [-1, 1]) for (let k = 0; k < cols; k++) {
         const x = 800 + side * (aisle + k * sp);
         const id = (k === 0 && i < 3) ? (royal ? 'f-guard' : 'f-sguard') : `f-${kind}`;
         s += `<use href="#${id}" transform="translate(${f1(x)},${y}) scale(${sc.toFixed(3)})"/>`;
       }
     }
     return `<g id="troops">${s}</g>`;
+  }
+  // 地上部隊が多いほど、地平線近くまで兵の列が続く
+  function rearRanks(kind, n) {
+    let s = '';
+    const rows = Math.min(6, Math.ceil(n / 2));
+    for (let r = 0; r < rows; r++) {
+      const y = 470 + r * 20, sc = 0.18 + r * 0.04, per = Math.min(22, 8 + n);
+      for (const side of [-1, 1]) for (let k = 0; k < per; k++) s += `<use href="#f-${kind}" transform="translate(${f1(800 + side * (110 + r * 22 + k * 30 * sc / 0.25))},${y}) scale(${sc.toFixed(3)})"/>`;
+    }
+    return `<g opacity=".9">${s}</g>`;
   }
   const SHUTTLE = `<g id="sh">
     <ellipse id="sh-glow" cx="0" cy="-8" rx="95" ry="20" fill="url(#g-engine)"/>
@@ -212,7 +235,7 @@ const Cine = (() => {
       <g id="kn"><use href="#${kneeler}"/></g>
       <g id="of2" transform="translate(965,668) scale(.85)"><use href="#f-officer"/></g>
       <g id="emp" opacity="0"><use href="#f-emperor"/></g>
-      ${troops(o.troop || 'trooper', o.royal)}
+      ${o.rear ? rearRanks(o.troop || 'trooper', o.rear) : ''}${troops(o.troop || 'trooper', o.royal, o.cols || 5)}
       <rect id="flash" width="1600" height="900" fill="#000" opacity="1"/>
       </g></svg>
       <div class="lb top"></div><div class="lb bot"></div>
@@ -337,6 +360,130 @@ const Cine = (() => {
     return run(html, 7600, upd, [[1100, Sound.laser], [3550, Sound.boom]]);
   }
 
+  /* ---------- 艦隊の包囲と地上侵攻（保有戦力に応じて数が変わる） ---------- */
+  function siege(o) {
+    const R = seeded(17 + (o.place || '').length);
+    const nsd = Math.min(60, o.sd || 0), nssd = Math.min(4, o.ssd || 0), ntie = Math.min(120, (o.fighters || 0) * 3);
+    const space = o.space !== false, ground = o.ground !== false;
+    const S1 = space ? 8200 : 0, S2 = ground ? 7800 : 0, T = S1 + S2 + 2600;
+    const PX = 980, PY = 430, PR = 190;
+    // 艦の配置：惑星を囲む楕円の層
+    const ships = [];
+    for (let i = 0; i < nssd; i++) ships.push({ id: 'f-ssd', a: Math.PI * (0.8 + i * 0.4), rx: 520, ry: 250, sc: 0.75, at: 600 + i * 300 });
+    for (let i = 0; i < nsd; i++) { const ring = i % 3; ships.push({ id: 'f-isd', a: (i / Math.max(1, nsd)) * Math.PI * 2 + ring * 0.4 + R() * 0.2, rx: 300 + ring * 120 + R() * 40, ry: 150 + ring * 60 + R() * 30, sc: 0.32 + ring * 0.12 + R() * 0.06, at: 900 + i * Math.min(90, 3600 / Math.max(1, nsd)) }); }
+    ships.sort((a, b) => Math.sin(a.a) - Math.sin(b.a));
+    const shipSvg = ships.map((sh, i) => `<g id="s${i}" opacity="0"><use href="#${sh.id}"/></g>`).join('');
+    const ties = Array.from({ length: ntie }, (_, i) => `<use class="tie" href="#f-tie" data-i="${i}" opacity="0"/>`).join('');
+    const foes = o.enemy ? Array.from({ length: 18 }, (_, i) => `<use class="foe" href="#f-rebel" data-i="${i}"/>`).join('') : '';
+    let bolts = '';
+    if (space && o.enemy !== 'none') for (let i = 0; i < 26; i++) {
+      const sh = ships[i % Math.max(1, ships.length)]; if (!sh) break;
+      const x = PX + Math.cos(sh.a) * sh.rx, y = PY + Math.sin(sh.a) * sh.ry;
+      const tx = PX + (R() - .5) * PR * 1.4, ty = PY + (R() - .5) * PR * 1.4;
+      const at = 4200 + R() * 3400;
+      bolts += `<line data-at="${f1(at)}" data-until="${f1(at + 260)}" x1="${f1(x)}" y1="${f1(y)}" x2="${f1(tx)}" y2="${f1(ty)}" stroke="#6cff6a" stroke-width="3" style="filter:drop-shadow(0 0 6px #6cff6a)"/>`;
+      if (o.enemy) bolts += `<circle data-at="${f1(at + 200)}" data-until="${f1(at + 700)}" cx="${f1(tx)}" cy="${f1(ty)}" r="${f1(8 + R() * 14)}" fill="#ffb060" opacity=".9"/>`;
+    }
+    // 地上部隊
+    const nt = Math.max(8, Math.min(220, Math.round((o.troops || 0) * 1.4)));
+    const nw = Math.min(7, Math.floor((o.troops || 0) / 35));
+    let gs = '';
+    if (ground) {
+      const cols = Math.min(22, Math.max(4, Math.ceil(Math.sqrt(nt * 2.2))));
+      for (let i = 0; i < nt; i++) {
+        const row = Math.floor(i / cols), col = i % cols, depth = row;
+        const y = 470 + depth * 26 + depth * depth * 1.6, sc = 0.2 + depth * 0.07;
+        const x = 800 + (col - (cols - 1) / 2) * 62 * sc / 0.35;
+        gs += `<use href="#f-${o.troop || 'trooper'}" transform="translate(${f1(x)},${f1(y)}) scale(${sc.toFixed(3)})"/>`;
+      }
+    }
+    const walk = Array.from({ length: nw }, (_, i) => `<g class="atat" data-i="${i}"><use href="#f-atat"/></g>`).join('');
+    let rb = '';
+    if (ground && o.enemy) for (let i = 0; i < 22; i++) { const at = S1 + 2200 + R() * 4800, x = R() * 1600; rb += `<line data-at="${f1(at)}" data-until="${f1(at + 180)}" x1="${f1(x)}" y1="${f1(380 + R() * 40)}" x2="${f1(x + (R() - .5) * 400)}" y2="${f1(560 + R() * 200)}" stroke="#ff4a3a" stroke-width="3"/>`; }
+    const capSpace = [nssd ? `スーパー・スター・デストロイヤー ${o.ssd}` : '', nsd ? `スター・デストロイヤー ${o.sd}` : '', o.fighters ? `TIE ${o.fighters}個中隊` : ''].filter(Boolean).join('　') || '小艦隊';
+    const html = `<svg class="cine-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">${DEFS}
+      ${space ? `<g data-at="0" data-until="${S1}" class="on"><rect width="1600" height="900" fill="#010104"/>${stars(260, 0, 0, 1600, 900, 31)}
+        <circle cx="${PX}" cy="${PY}" r="${PR}" fill="url(#${o.planetGrad || 'g-planet'})"/><circle cx="${PX}" cy="${PY}" r="${PR + 6}" fill="none" stroke="#9fd0ff" stroke-width="3" opacity=".25"/>
+        <g id="foes">${foes}</g>${bolts}<g id="fleet">${shipSvg}</g><g id="ties">${ties}</g>
+        <g id="streaks"></g></g>` : ''}
+      ${ground ? `<g data-at="${S1}" data-until="${T}"><g id="gcam">${outdoor(o.theme || 'desert')}${walk}<g id="gtroops">${gs}</g>${rb}</g></g>` : ''}
+      <rect id="flash" width="1600" height="900" fill="#000" opacity="1"/></svg>
+      <div class="lb top"></div><div class="lb bot"></div>
+      ${space ? `<div class="cine-place" data-at="500" data-until="${S1 - 400}"><small>${o.sub || '帝国艦隊、出撃'}</small>${o.place || ''}</div>
+      <div class="cine-line" data-at="3000" data-until="${S1}"><b>${o.review ? '観閲' : '宇宙軍'}</b>${capSpace}</div>` : ''}
+      ${ground ? `<div class="cine-line" data-at="${S1 + 900}" data-until="${S1 + S2}"><b>${o.review ? '地上部隊の行進' : '地上侵攻'}</b>地上部隊 ${o.troops || 0}${nw ? `　AT-AT ${nw}機` : ''}</div>` : ''}
+      ${o.result ? `<div class="cine-big ${o.win ? 'gold' : 'red'}" data-at="${S1 + S2 + 200}">${o.result}</div>` : ''}`;
+    const upd = (t, el) => {
+      el.querySelector('#flash').setAttribute('opacity', f1(clamp(1 - t / 600) + clamp((t - T + 500) / 500) + (S1 && t > S1 - 300 && t < S1 + 300 ? 1 - Math.abs(t - S1) / 300 : 0)));
+      if (space && t < S1) {
+        ships.forEach((sh, i) => {
+          const g = el.querySelector('#s' + i); const k = clamp((t - sh.at) / 500);
+          const x = PX + Math.cos(sh.a) * sh.rx, y = PY + Math.sin(sh.a) * sh.ry;
+          const off = (1 - eo(k)) * 900;   // ハイパースペースから飛び出す
+          g.setAttribute('opacity', k > 0 ? '1' : '0');
+          g.setAttribute('transform', `translate(${f1(x + off)},${f1(y)}) scale(${(sh.sc * (k < 1 ? 1 + (1 - k) * 0.5 : 1)).toFixed(3)},${sh.sc.toFixed(3)})`);
+        });
+        el.querySelectorAll('.tie').forEach(u => {
+          const i = +u.dataset.i, k = clamp((t - 2500 - i * 25) / 400), a = i * 0.7 + t / 1600, r = 260 + (i * 37) % 260;
+          u.setAttribute('opacity', k > 0 ? '1' : '0'); u.setAttribute('transform', `translate(${f1(PX + Math.cos(a) * r)},${f1(PY + Math.sin(a) * r * 0.55)}) scale(1.4)`);
+        });
+        el.querySelectorAll('.foe').forEach(u => {
+          const i = +u.dataset.i, dead = o.win ? t > 4500 + i * 160 : t > 7000 + i * 400;
+          const a = i * 1.3 + t / 2200, r = 230 + (i * 23) % 120;
+          u.setAttribute('opacity', dead ? '0' : '1'); u.setAttribute('transform', `translate(${f1(PX + Math.cos(a) * r)},${f1(PY + Math.sin(a) * r * 0.6)}) scale(1.3)`);
+        });
+        const c = 1 + .08 * clamp(t / S1);
+        el.querySelector('#fleet').parentNode.setAttribute('transform', `translate(800 450) scale(${c.toFixed(4)}) translate(-800 -450)`);
+      }
+      if (ground && t >= S1) {
+        const k = clamp((t - S1) / S2);
+        el.querySelector('#gtroops').setAttribute('transform', `translate(0,${f1(-60 + k * 70)})`);
+        el.querySelectorAll('.atat').forEach(g => {
+          const i = +g.dataset.i, x = (i % 2 ? 1250 : 350) + (i - nw / 2) * 120 + (i % 2 ? -1 : 1) * k * 80, sc = 0.55 + (i % 3) * 0.12, bob = Math.abs(Math.sin(t / 500 + i)) * 4;
+          g.setAttribute('transform', `translate(${f1(x)},${f1(452 + (i % 3) * 18 - bob)}) scale(${sc.toFixed(3)})`);
+        });
+        el.querySelector('#gcam').setAttribute('transform', `translate(800 450) scale(${(1 + .05 * k).toFixed(4)}) translate(-800 -450)`);
+      }
+    };
+    const cues = [[200, Sound.fanfare]];
+    if (space) { cues.push([900, Sound.thud]); if (o.enemy) cues.push([4300, Sound.laser], [5200, Sound.boom]); }
+    if (ground) { cues.push([S1 + 400, Sound.stomp], [S1 + 1600, Sound.stomp], [S1 + 2800, Sound.stomp]); if (o.enemy) cues.push([S1 + 3000, Sound.zap]); }
+    cues.push([S1 + S2 + 200, o.win === false ? Sound.doom : Sound.swell]);
+    return run(html, T, upd, cues);
+  }
+
+  /* ---------- 寝所への刺客 ---------- */
+  function bedchamber({ guards = 0, assassins = 6, survived = true, who = '刺客' }) {
+    const ng = Math.min(12, guards), na = Math.min(12, assassins);
+    let g = '';
+    for (let i = 0; i < ng; i++) g += `<g class="gd" data-i="${i}" transform="translate(${f1(560 + (i % 6) * 96)},${640 + Math.floor(i / 6) * 70}) scale(${i < 6 ? .9 : 1.05})"><use href="#f-guard"/></g>`;
+    let a = '';
+    for (let i = 0; i < na; i++) a += `<g class="as" data-i="${i}"><use href="#f-assassin"/></g>`;
+    let fl = '';
+    const R = seeded(99);
+    for (let i = 0; i < 24; i++) { const at = 3000 + R() * 3600, x = 300 + R() * 1000, y = 500 + R() * 260; fl += `<circle data-at="${f1(at)}" data-until="${f1(at + 160)}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(10 + R() * 26)}" fill="${R() < .5 ? '#ff4a3a' : '#ffd060'}" opacity=".8"/>`; }
+    const T = 10500;
+    const html = `<svg class="cine-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">${DEFS}
+      <rect width="1600" height="900" fill="#07060a"/><rect x="420" y="80" width="760" height="420" fill="#0c0a12"/>${stars(60, 420, 80, 760, 420, 41)}
+      <polygon points="0,900 420,500 1180,500 1600,900" fill="#141016"/><rect x="700" y="420" width="200" height="90" fill="#1a1018"/>
+      <g transform="translate(800,520) scale(.8)"><use href="#f-emperor"/></g>
+      ${g}${a}${fl}<rect id="flash" width="1600" height="900" fill="#000" opacity="1"/></svg>
+      <div class="cine-place" data-at="400" data-until="3200"><small>混乱のさなか</small>皇帝の寝所</div>
+      <div class="cine-line" data-at="3000" data-until="7400"><b>${guards ? 'ロイヤル・ガード ' + guards + '名' : '護衛なし'}</b>${who}が闇の中から迫る──</div>
+      <div class="cine-big ${survived ? 'gold' : 'red'}" data-at="7800">${survived ? '刺客は斃れた' : '玉座は血に染まった'}</div>`;
+    const upd = (t, el) => {
+      el.querySelector('#flash').setAttribute('opacity', f1(clamp(1 - t / 600) + clamp((t - T + 500) / 500) + (!survived && t > 7200 && t < 7800 ? 1 : 0)));
+      el.querySelectorAll('.as').forEach(u => {
+        const i = +u.dataset.i, side = i % 2 ? 1 : -1, k = clamp((t - 1200 - i * 150) / 4200);
+        const dead = survived && t > 4200 + i * 300 && i >= (ng ? 0 : na);
+        const x = 800 + side * (760 - k * (ng && survived ? 380 : 620) - (i >> 1) * 40), y = 880 - k * 220;
+        u.setAttribute('opacity', dead ? '0' : '1'); u.setAttribute('transform', `translate(${f1(x)},${f1(y)}) scale(${(1.2 - k * .3).toFixed(3)})`);
+      });
+      el.querySelectorAll('.gd').forEach(u => { const i = +u.dataset.i; if (!survived && t > 4000 + i * 250) u.setAttribute('opacity', '.15'); });
+    };
+    return run(html, T, upd, [[200, Sound.doom], [3000, Sound.zap], [4200, Sound.stab], [7800, survived ? Sound.swell : Sound.doom]]);
+  }
+
   /* ---------- 字幕カード ---------- */
   function card(lines, opts = {}) {
     const LD = opts.ld || 2400, T = lines.length * LD + 1600;
@@ -367,5 +514,5 @@ const Cine = (() => {
     return run(html, T, null, [[100, Sound.swell], [500 + lines.length * LD, good ? Sound.fanfare : Sound.doom]]);
   }
 
-  return { arrival, order66, senate, superlaser, card, crawl, ending, CREST };
+  return { arrival, order66, senate, superlaser, siege, bedchamber, card, crawl, ending, CREST };
 })();

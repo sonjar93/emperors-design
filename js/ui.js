@@ -25,10 +25,17 @@ const UI = (() => {
       <div class="tb-sp"></div>
       <button class="btn sm" id="tb-mg" title="操作ミニゲームの入/切">🎮${MG.enabled() ? '' : '✕'}</button>
       <button class="btn sm" id="tb-sound">${Sound.muted ? '🔇' : '🔊'}</button>
+      <button class="btn sm" id="tb-music" title="音楽の選曲">🎵</button>
       <button class="btn sm" id="tb-save">保存</button>
       <button class="btn sm" id="tb-title">タイトル</button>`;
     $('tb-mg').onclick = () => { MG.setEnabled(!MG.enabled()); toast(MG.enabled() ? '操作ミニゲーム：入（自らの手で勅命を下す）' : '操作ミニゲーム：切（結果はおまかせ）'); renderTop(); };
-    $('tb-sound').onclick = () => { Sound.setMuted(!Sound.muted); if (!Sound.muted) Sound.setDrone(true); renderTop(); };
+    $('tb-sound').onclick = () => { Sound.setMuted(!Sound.muted); if (!Sound.muted) Sound.setDrone(true, musicAuto); renderTop(); };
+    $('tb-music').onclick = async () => {
+      const ms = Sound.musicModes();
+      const i = await modal({ portrait: 'secretary', speaker: '宮廷楽団', title: '選曲', body: `いま流れている曲：${Sound.trackName || 'なし'}<br>「自動」なら、共和国・陰謀・戦争・帝国・暗黒面・危機と、情勢に応じて曲が変わります。`,
+        choices: [...ms.map(([k, n]) => ({ label: n + (Sound.musicMode === k ? '（選択中）' : '') })), { label: '閉じる' }] });
+      if (i < ms.length) { Sound.setMusicMode(ms[i][0]); toast('♪ ' + (Sound.trackName || '音楽なし')); }
+    };
     $('tb-save').onclick = () => { save(); toast('治世の記録を保存しました'); };
     $('tb-title').onclick = () => { save(); location.reload(); };
   }
@@ -658,7 +665,7 @@ const UI = (() => {
   if (!saved) $('btn-continue').disabled = true;
   function enter() {
     $('title-screen').classList.add('hidden'); $('game').classList.remove('hidden');
-    Sound.setDrone(true);
+    Sound.setDrone(true, musicAuto);
   }
   $('btn-new').onclick = async () => {
     Sound.ensure(); S = newState();

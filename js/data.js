@@ -931,6 +931,9 @@ const EVENTS = [
       { label: '「捨て置け。完成を急げ」', run: () => '工事は予定どおり進む。' },
     ] },
 
+  { id: 'ds2_complete', once: true, prio: 75, cond: () => S.flags.ds2 === 1 && S.ds2.progress >= 100, portrait: 'tarkin', speaker: '第二デス・スター司令部', title: '第二デス・スター完成',
+    text: () => `エンドアの軌道上で、第二デス・スターが完全な稼働状態に入りました。${S.flags.ds === 2 ? '初代デス・スターと合わせ、帝国は2基の要塞を手にしたことになります。' : ''}`,
+    choices: [{ label: '「この要塞の力を、銀河に示せ」', run: () => { S.flags.ds2 = 2; return fx({ fear: S.flags.ds === 2 ? 25 : 15, military: 25 }, S.flags.ds === 2 ? '2基のデス・スターが銀河を見下ろしている。主砲は年2回まで撃てる。' : '第二デス・スターが完成した。「惑星破壊」の勅命が可能となった。'); } }] },
   { id: 'ds_complete', once: true, prio: 75, cond: () => S.flags.ds === 1 && S.ds.progress >= 100, portrait: 'tarkin', speaker: 'デス・スター司令部', title: 'デス・スター完成',
     text: '「陛下、究極兵器デス・スターは完全に稼働いたしました。いかなる星系も、もはや帝国に逆らうことはできますまい」',
     choices: [{ label: '「見事だ」', run: () => { S.flags.ds = 2; S.flags.dsYear = S.year; return fx({ fear: 15, military: 20 }, 'デス・スターが完成した！「惑星破壊」の勅命が可能となった。'); } }] },
