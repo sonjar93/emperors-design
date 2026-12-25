@@ -58,7 +58,7 @@ const UI = (() => {
     const r = S.res;
     let h = `<h3 class="serif">帝国の情勢</h3>
       ${bar('クレジット', r.credits, 400, 'gold')}${fiscalLine()}${bar('支持', r.support)}${bar('恐怖', r.fear, 100, 'red')}
-      ${bar('軍事力', r.military, 200)}${bar('諜報', r.intel)}${bar('暗黒面', r.darkside, 100, 'red')}
+      ${bar(S.flags.exile ? '帝国の軍事力（手を離れた）' : '帝国の軍事力', r.military, Math.max(200, Math.ceil(r.military / 100) * 100))}${bar('諜報', r.intel)}${bar('暗黒面', r.darkside, 100, 'red')}
       ${bar(`健康（上限 ${maxHealth()}）`, r.health, 100, r.health < 30 ? 'warn' : 'green')}`;
     if (!S.flags.order66) h += bar('疑念（100で正体露見）', r.exposure, 100, 'warn');
     h += `<h3 class="serif">敵対勢力</h3>`;
@@ -77,7 +77,14 @@ const UI = (() => {
     if (S.debt) h += `<div class="kv"><span>国債の残高</span><b class="warn">${S.debt}</b></div>`;
     if (S.captives || S.inqCorps) h += `<div class="kv"><span>ジェダイの捕虜／尋問官</span><b>${S.captives}名／${S.inqCorps}名</b></div>`;
     if (troopTotal()) h += `<div class="kv"><span>直属部隊（陛下）</span><b>${troopsOf('emperor')}</b></div>`;
-    if (S.flags.exile && S.fo) h += `<div class="kv"><span>帝国残存勢力（${S.fo.rulerName}）</span><b>${S.fo.remnant}</b></div><div class="kv"><span>ファースト・オーダー</span><b>${S.fo.founded ? S.fo.first + (S.fo.leader ? '（' + S.fo.leader + '）' : '') : '未結成'}</b></div>` + bar('ファイナル・オーダー艦隊', S.fo.fleet, 100, 'red');
+    if (S.fo && (S.flags.exile || S.fo.fleet || S.fo.first)) {
+      const F = S.fo, nr = S.rebels.active && !S.rebels.crushed ? S.rebels.strength : 0;
+      h += `<h3 class="serif">${S.flags.exile ? '銀河の勢力' : 'シス・エターナルの備え'}</h3>`;
+      if (S.flags.exile) h += bar(`帝国残存勢力（${F.rulerName}）${F.remnant <= 10 ? '・弱小勢力' : ''}`, F.remnant, 100, 'warn')
+        + bar(`${S.flags.starkiller ? '新共和国（首都を失った）' : '新共和国'}`, nr, 100, 'green');
+      h += bar(F.founded ? `ファースト・オーダー（${F.leader || '─'}）` : S.flags.exile ? 'ファースト・オーダー（未結成・未知領域の戦力）' : '未知領域に送った戦力', F.first, 100, 'red')
+        + bar(F.revealed ? 'ファイナル・オーダー（出撃）' : 'ファイナル・オーダー艦隊（建造）', F.fleet, 100, 'red');
+    }
     if (S.exegol.started) h += S.exegol.progress >= 100 ? `<div class="kv"><span>エグゼゴル</span><b>${S.flags.reborn ? `蘇生済（器の寿命 ${maxHealth()}）` : '不死の器 完成'}</b></div>` : bar('エグゼゴル：不死の器', S.exegol.progress, 100, 'red');
     if (rightHand()) h += `<div class="kv"><span>右腕</span><b>${dn(rightHand())}（${GOALS[S.rightHand.goal].name}）</b></div>`;
     h += `<h3 class="serif">国家予算の方針</h3><select id="budget">${Object.entries(BUDGETS).filter(([k, b]) => !b.avail || b.avail()).map(([k, b]) => `<option value="${k}" ${S.budget === k ? 'selected' : ''}>${b.name}（${b.desc}）</option>`).join('')}</select>
@@ -150,8 +157,8 @@ const UI = (() => {
   }
 
   function viewThrone() {
-    const grand = ACTIONS.filter(a => a.grand && a.show());
-    const normal = ACTIONS.filter(a => !a.grand && a.show());
+    const grand = ACTIONS.filter(a => a.grand && actionVisible(a));
+    const normal = ACTIONS.filter(a => !a.grand && actionVisible(a));
     const apps = inService().filter(a => a.role !== 'official' || a.post);
     return `${throneScene()}<div class="secretary">${Art.portrait('secretary')}<div><div class="sec-name">侍従官スライ・ムーアの進言</div><div class="sec-text">${advice()}</div></div></div>
       ${rightHandPanel()}

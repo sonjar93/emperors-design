@@ -193,7 +193,7 @@ function hitAttempt(rep, scale = 1) {
 /* ---- 補助 ---- */
 function add(k, v) {
   if (k === 'credits') S.res.credits = Math.max(0, Math.round(S.res.credits + v));
-  else if (k === 'military') S.res.military = Math.max(0, Math.min(200, Math.round(S.res.military + v)));
+  else if (k === 'military') S.res.military = Math.max(0, Math.min(999, Math.round(S.res.military + v)));
   else S.res[k] = clamp100(S.res[k] + v);
   if (k === 'health') S.res.health = Math.min(S.res.health, maxHealth());
 }
@@ -431,7 +431,7 @@ function plotStrike(a) {
 
 /* ---- 1年の進行 ---- */
 function income() {
-  let v = 45 + Math.round(avgControl() / 2) + Math.round(S.res.support / 8) + (S.flags.empire ? Math.round(S.res.fear / 10) : 0);
+  let v = 90 + Math.round(avgControl()) + Math.round(S.res.support / 8) + (S.flags.empire ? Math.round(S.res.fear / 10) : 0);
   if (S.doctrine === 'benevolent' || S.doctrine === 'militarism') v -= 10;
   if (S.doctrine === 'alliance') v += 5;
   if (S.flags.senateDissolved) v += 10;
@@ -444,7 +444,7 @@ function income() {
 /* 帝国の税収：支配の行き届いた星系ほど多く納める */
 function imperialTax() {
   if (!S.flags.empire) return 0;
-  return Math.round(livePlanets().reduce((t, p) => t + p.control, 0) / 100 * 11);
+  return Math.round(livePlanets().reduce((t, p) => t + p.control, 0) / 100 * 18);
 }
 /* 一年の収支の見込み（予算・近衛兵・直属部隊・艦隊・部署・国債） */
 function fiscalOutlook() {
@@ -644,7 +644,7 @@ async function monthEvents() {
   while (S.queue.length && !evs.length) { const q = S.queue.shift(); if (q.type === 'betrayal') { const a = act(q.id); if (a) evs.push(betrayalEvent(a)); } }
   { const se = EVENTS.find(e => e.id === 'snap_election'); if (!evs.length && safeCond(se)) evs.push(se); }
   if (!evs.length && !S.flags.order66 && S.res.exposure >= 65 && S.res.exposure < 100 && (S.jediStrikeAt || -99) <= S.mabs - 18 && Math.random() < (S.res.exposure - 55) / 300) { S.jediStrikeAt = S.mabs; evs.push(jediStrikeEvent()); }
-  if (!evs.length && S.flags.empire && S.rebels.active && !S.rebels.crushed && S.rebels.strength >= 15 && (S.rebelStrikeAt ?? -99) <= S.mabs - 5 && Math.random() < 0.09 + S.rebels.strength / 900) { S.rebelStrikeAt = S.mabs; evs.push(rebelStrikeEvent()); }
+  if (!evs.length && S.flags.empire && !S.flags.exile && S.rebels.active && !S.rebels.crushed && S.rebels.strength >= 15 && (S.rebelStrikeAt ?? -99) <= S.mabs - 5 && Math.random() < 0.09 + S.rebels.strength / 900) { S.rebelStrikeAt = S.mabs; evs.push(rebelStrikeEvent()); }
   if (!evs.length) { const sc = EVENTS.filter(e => e.once && !S.seen[e.id] && safeCond(e)).sort((a, b) => (b.prio || 0) - (a.prio || 0))[0]; if (sc) evs.push(sc); }
   if (!evs.length && Math.random() < 0.07) {
     const pool = EVENTS.filter(e => !e.once && safeCond(e) && (S.cooldown[e.id] ?? -99) <= S.turn - 4);
@@ -714,7 +714,11 @@ function pickEvents() {
   }
   return out;
 }
-function safeCond(e) { try { return !!e.cond(); } catch (err) { return false; } }
+const EXILE_EVENTS = new Set(['exile_jakku', 'first_order_founded', 'remnant_rivalry', 'starkiller', 'final_order_exile', 'exegol_ready', 'fo_kylo', 'exile_vessel', 'fo_rey']);
+const EXILE_ACTIONS = new Set(['xyston', 'fo_fund', 'meditate', 'rest', 'seek', 'fo_recruit']);
+const EXILE_PURPOSES = new Set(['xyston', 'unknown', 'eternal', 'darkside', 'intel']);
+function safeCond(e) { if (S.flags.exile && !EXILE_EVENTS.has(e.id)) return false; try { return !!e.cond(); } catch (err) { return false; } }
+function actionVisible(a) { if (S.flags.exile && !EXILE_ACTIONS.has(a.id)) return false; try { return !!a.show(); } catch (e) { return false; } }
 
 async function runEvent(ev) {
   if (ev.once) { if (S.seen[ev.id]) return; S.seen[ev.id] = true; }
@@ -835,12 +839,12 @@ function researchShip(cat, m) {
   if (cat === 'ssd' && !best) {
     if (!S.flags.empire) return '帝国樹立前には着手できない';
     if (Math.random() < Math.min(0.8, m * 0.35)) { const d = addDesign(SHIP_BASE.ssd1); S.newDesigns.push(d.id); return `★ 新型旗艦「${d.name}」の設計が完成！`; }
-    return 'スーパー・スター・デストロイヤーの設計は難航している';
+    return '';
   }
   if (!best) return `基礎となる${C.name}がない`;
   const r = () => 1 + (Math.random() * (0.18 + 0.1 * m) - 0.12);
   const p = { cat, name: nextName(best), atk: Math.round(best.atk * r()), def: Math.round(best.def * r()), spd: Math.round(best.spd * r()), cost: Math.round(best.cost * (1 + Math.random() * 0.15)), months: best.months };
-  if (rateShip(p) < rateShip(best) * 1.04) return `${C.name}の試作機は${best.name}（総合${rateShip(best)}）を上回らず不採用（試作 総合${rateShip(p)}）`;
+  if (rateShip(p) < rateShip(best) * 1.04) return '';
   const d = addDesign(p); S.newDesigns.push(d.id);
   return `★ 新型${C.name}「${d.name}」が完成！（総合 ${rateShip(best)}→${rateShip(d)}）`;
 }
@@ -992,13 +996,14 @@ function deptTick(rep, month) {
   deptCleanup();
   for (const d of S.depts) {
     if (month && deptMonth(d) !== month) continue;
+    if (S.flags.exile && !d.purposes.some(k => EXILE_PURPOSES.has(k))) continue;
     const up = deptUpkeep(d.v);
     if (S.res.credits < up) { d.halted = true; rep.push(`⚠ ${d.name}：維持費${up}が払えず機能停止`); continue; }
     S.res.credits -= up; d.halted = false;
     const ch = d.chief && P(d.chief);
     if (ch && ch.loyalty < 25 && ch.ambition > 60 && Math.random() < 0.3) { add('credits', -Math.round(up / 2)); rep.push(`⚠ ${d.name}長官${dn(ch)}が予算を横領した`); }
-    const res = d.purposes.map(k => DEPT_PURPOSES[k].run(deptPower(d, DEPT_PURPOSES[k].st)));
-    d.last = res.join('／');
+    const res = d.purposes.filter(k => !S.flags.exile || EXILE_PURPOSES.has(k)).map(k => DEPT_PURPOSES[k].run(deptPower(d, DEPT_PURPOSES[k].st))).filter(Boolean);
+    d.last = res.join('／') || '成果なし';
     if (ch) { gainMerit(ch, 2, rep); ch.ambition = clamp100(ch.ambition + (d.v >= 40 ? 1 : 0)); }
     d.deputies.forEach(id => gainMerit(P(id), 1, rep));
     rep.push(`【${d.name}】${ch ? '' : '（長官不在）'}維持費 -${up}：${d.last}`);
@@ -1115,10 +1120,11 @@ async function returnToThrone(ruler, kind, traitor) {
   hurt(20); await UI.modal({ portrait: 'emperor', speaker: '皇帝', title: '敗走', body: `${rulerName(ruler)}に退けられた。陛下はエグゼゴルへ逃れるほかなかった。`, choices: [{ label: '「よかろう。ならば別の道で銀河を取り戻すまで」' }] });
   return beginExile(ruler, kind);
 }
+function ensureFO() { return S.fo || (S.fo = { fleet: 0, first: 0, remnant: null, founded: false, revealed: false, ruler: null, rulerName: '' }); }
 async function beginExile(ruler, kind) {
   S.flags.exile = true; S.exileYear = S.year;
-  const weak = ['endor', 'shaft', 'fall'].includes(kind);
-  S.fo = { fleet: 10, first: 0, remnant: weak ? 45 : ruler ? 70 : 55, founded: false, revealed: false, ruler: ruler ? ruler.id : null, rulerName: rulerName(ruler) };
+  const weak = ['endor', 'shaft', 'fall'].includes(kind), F = ensureFO();
+  Object.assign(F, { fleet: Math.max(10, F.fleet), remnant: weak ? 45 : ruler ? 70 : 55, ruler: ruler ? ruler.id : null, rulerName: rulerName(ruler), nr0: S.rebels.strength });
   if (ruler && ruler.status === 'active') { S.newEmperor = ruler.id; S.heir = ruler.id; }
   S.flags.abdicated = false;
   await Cine.card([{ text: '闇の惑星エグゼゴル──' }, { text: '帝国は、死んだ皇帝を忘れていくだろう。' }, { text: 'だが余は、この地で新たな艦隊を築く。' }, { text: 'ファイナル・オーダーの始まりである。', cls: 'big red' }], { glow: '#3a2a6a', sound: Sound.doom });
@@ -1364,9 +1370,13 @@ const ACTIONS = [
     show: () => S.flags.centralBank,
     run: async () => { const k = mintAmount(); S.inflation = (S.inflation || 0) + 12; const sp = S.inflation >= 36 ? -3 : S.inflation >= 24 ? -1 : 0; return fx({ credits: k, support: sp }, S.inflation >= 36 ? '刷られたクレジットが市場にあふれ、民は物価の高騰に苦しんでいる。' : '新たな帝国クレジットが刷られた。'); } },
   { id: 'xyston', grand: true, name: 'ファイナル・オーダー艦隊の建造', icon: '☠', cost: 50, desc: () => `エグゼゴルの地下で、惑星破壊砲を備えたジストン級スター・デストロイヤーを建造する。艦隊 +12%（現在 ${S.fo ? S.fo.fleet : 0}%）`,
-    show: () => S.flags.exile && S.fo && !S.fo.revealed, run: async () => { S.fo.fleet = Math.min(100, S.fo.fleet + 12); return `ジストン級スター・デストロイヤーが次々と完成していく（艦隊 ${S.fo.fleet}%）。`; } },
+    show: () => (S.flags.exile || (S.flags.empire && S.exegol.started)) && !(S.fo && S.fo.revealed), run: async () => { const F = ensureFO(); F.fleet = Math.min(100, F.fleet + 12); return `${S.flags.exile ? '' : '帝国の誰にも知られぬまま、'}ジストン級スター・デストロイヤーが次々と完成していく（艦隊 ${F.fleet}%）。`; } },
+  { id: 'fo_seed', grand: true, name: '未知領域への密かな移送', icon: '⬢', cost: 40, desc: () => `コンティンジェンシー計画の備えとして、帝国の艦・将兵・造船技術を未知領域へ密かに送る。のちのファースト・オーダーの戦力 +10（現在 ${S.fo ? S.fo.first : 0}）。帝国の軍事力 -3`,
+    show: () => S.flags.empire && !S.flags.exile && S.exegol.started, run: async () => { const F = ensureFO(); F.first = Math.min(100, F.first + 10); add('military', -3); return `未知領域の奥に、帝国の誰も知らない造船所と兵舎が築かれていく（${F.first}）。`; } },
   { id: 'fo_fund', name: 'ファースト・オーダーへの密かな援助', icon: '⬢', cost: 40, desc: () => `傀儡の指導者を通じて、ファースト・オーダーに資金と技術を流す。ファースト・オーダー +10（現在 ${S.fo ? S.fo.first : 0}）`,
     show: () => S.flags.exile && S.fo && S.fo.founded && !S.fo.revealed, run: async () => { S.fo.first = Math.min(100, S.fo.first + 10); return 'ファースト・オーダーは、出所の知れない資金で艦隊を膨らませた。'; } },
+  { id: 'fo_recruit', name: 'ファースト・オーダーの徴募', icon: '⬢', cost: 30, desc: () => `辺境の子どもたちを連れ去り、生まれた時からストームトルーパーとして育てる。ファースト・オーダー +8（現在 ${S.fo ? S.fo.first : 0}）`,
+    show: () => S.flags.exile && S.fo && S.fo.founded && !S.fo.revealed, run: async () => { S.fo.first = Math.min(100, S.fo.first + 8); S.rebels.anger += 3; return 'FN番号を与えられた子どもたちが、訓練施設に送られた。'; } },
   { id: 'doctrine', name: '国家方針の転換', icon: '🧭', modal: true, desc: () => `現在：${S.doctrine ? DOCTRINES[S.doctrine].name : '未定'}`, show: () => S.flags.empire,
     run: async () => {
       const keys = Object.keys(DOCTRINES);
@@ -1602,6 +1612,7 @@ function visitTargets() {
 }
 async function visit(id) {
   if (busy || S.over) return;
+  if (S.flags.exile) { UI.toast('エグゼゴルに潜む身では、行幸はできない'); return; }
   if (S.ap < 1) { UI.toast('勅命が溜まっていない（時が経てば溜まる）'); return; }
   busy = true; S.ap -= 1;
   let v;
@@ -1700,7 +1711,7 @@ async function lastStand(cause) {
   for (let i = 0; i < fronts.length; i++) {
     const p = fronts[i];
     const foe = cause === 'coup' ? `${S.traitor || '反逆者'}の艦隊` : cause === 'rebels' ? '反乱同盟軍' : '反乱した星系軍';
-    const mine = Math.round(fleetPower() / 3 + groundPower() / 4 + S.res.military / 4 + militaryBonus() + (S.flags.ds === 2 || S.flags.ds2 === 2 ? 15 : 0));
+    const mine = Math.round((S.fo ? S.fo.fleet / 3 : 0) + fleetPower() / 3 + groundPower() / 4 + S.res.military / 4 + militaryBonus() + (S.flags.ds === 2 || S.flags.ds2 === 2 ? 15 : 0));
     const theirs = Math.round(35 + (cause === 'rebels' ? S.rebels.strength / 2 : 20) + (cause === 'coup' ? 25 : 0) + i * 6);
     const ch = await UI.modal({ portrait: holder('military') ? holder('military').portrait || 'officer' : 'officer', speaker: '帝国軍司令部', title: `${p.name}──${foe}（${i + 1}/${fronts.length}）`,
       body: `${p.name}が${foe}の手に落ちようとしています。<br>帝国の戦力：艦隊戦力 ${fleetPower()}（SD ${c.sd}・SSD ${c.ssd}・TIE ${c.fighters}個中隊）・地上部隊 ${troopTotal()}・軍事力 ${S.res.military}<br>見込み：<b>${mine >= theirs + 15 ? '優勢' : mine >= theirs - 10 ? '五分' : '劣勢'}</b>`,

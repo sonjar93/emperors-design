@@ -148,6 +148,8 @@ const GOALS = {
    目的は複数選べる。数が多いほど力は分散する。st は長官の能力のうち効く能力 */
 const DEPT_PURPOSES = {
   isd: { cat: '軍事', name: 'スター・デストロイヤーの補充', st: 'command', desc: '最新鋭のスター・デストロイヤーを配備（艦隊戦力）', run: m => { const d = bestDesign('sd'); if (!d) { add('military', 2); return '配備できる艦がない（軍事力 +2）'; } const n = Math.max(1, Math.round(m * 1.5)); d.count += n; add('military', 1); return `${d.name} +${n}隻を配備`; } },
+  xyston: { cat: 'シス', name: 'シス・エターナルの造船', st: 'tech', desc: 'エグゼゴルでファイナル・オーダー艦隊（帝国とは別の艦隊）を建造する', run: m => { if (!S.exegol.started) return 'エグゼゴル計画が始まっていない'; const F = ensureFO(); if (F.revealed) return ''; const k = Math.round(m * 5) + 2; F.fleet = Math.min(100, F.fleet + k); return `ファイナル・オーダー艦隊 +${k}%（${F.fleet}%）`; } },
+  unknown: { cat: 'シス', name: '未知領域の開拓', st: 'command', desc: '未知領域に帝国とは別の拠点と兵を育てる（のちのファースト・オーダー）', run: m => { if (!S.exegol.started && !S.flags.exile) return 'エグゼゴル計画が始まっていない'; const F = ensureFO(); const k = Math.round(m * 4) + 2; F.first = Math.min(100, F.first + k); return `未知領域の戦力 +${k}（${F.first}）`; } },
   navy: { cat: '軍事', name: '宇宙軍の自動増強', st: 'command', desc: '最新鋭のスター・デストロイヤー・TIE・（設計があれば）スーパー・スター・デストロイヤーを自動で発注・配備する', run: m => {
     { const f = fiscalOutlook(); if (f.inc - f.exp < 0 && S.res.credits < 250) { add('military', 1); return '国庫に余裕がないため、新たな発注は控えた（年の収支が黒字になれば再開）'; } }
     const out = [], sd = bestDesign('sd'), ft = bestDesign('fighter'), ssd = bestDesign('ssd');
@@ -204,6 +206,8 @@ const DEPT_PRESETS = [
   { name: '特務設計班（旗艦）', purposes: ['design_ssd', 'design_shuttle'] },
   { name: '先端兵器研究部', purposes: ['superweapon', 'research'] },
   { name: '帝国諮問院（シス）', purposes: ['darkside', 'eternal'] },
+  { name: 'シス・エターナル', purposes: ['xyston', 'eternal'] },
+  { name: '未知領域開拓団', purposes: ['unknown', 'xyston'] },
 ];
 /* ====== 艦艇 ======
    能力値：火力・装甲・速度。総合＝火力＋装甲×0.8＋速度×0.4。研究で既存の最高を上回ったときだけ新型として報告される */
@@ -1210,7 +1214,7 @@ const EVENTS = [
   { id: 'exile_jakku', once: true, prio: 82, cond: () => S.flags.exile && S.year >= S.exileYear + 1, portrait: 'officer', speaker: 'ガリアス・ラックス（陛下の密命を受けた将校）', title: 'ジャクーの戦い',
     text: () => `皇帝なき帝国は分裂し、${S.fo.rulerName}のもとに残った勢力も、新共和国に押されて砂漠の惑星ジャクーへ追い詰められております。<br>陛下が遺された「コンティンジェンシー計画」を発動いたしますか。`,
     choices: [
-      { label: 'コンティンジェンシー計画を発動する', desc: '忠実な将兵と艦を未知領域へ逃がす。残存勢力 -20 / のちのファースト・オーダーの種となる', run: () => { S.fo.remnant = Math.max(3, S.fo.remnant - 20); S.fo.first = 25; S.fo.contingency = true; S.rebels.strength = Math.max(0, S.rebels.strength - 5); return 'ジャクーで帝国艦隊は壊滅し、残存勢力は新共和国と「銀河協約」を結んで降伏した。だが選ばれた艦と将兵は、未知領域の奥へと消えた。'; } },
+      { label: 'コンティンジェンシー計画を発動する', desc: '忠実な将兵と艦を未知領域へ逃がす。残存勢力 -20 / のちのファースト・オーダーの種となる', run: () => { S.fo.remnant = Math.max(3, S.fo.remnant - 20); S.fo.first = Math.min(100, (S.fo.first || 0) + 25); S.fo.contingency = true; S.rebels.strength = Math.max(0, S.rebels.strength - 5); return 'ジャクーで帝国艦隊は壊滅し、残存勢力は新共和国と「銀河協約」を結んで降伏した。だが選ばれた艦と将兵は、未知領域の奥へと消えた。'; } },
       { label: '最後まで戦わせる', desc: '反乱勢力 -12 / 残存勢力 -12', run: () => { S.fo.remnant = Math.max(3, S.fo.remnant - 12); S.rebels.strength = Math.max(0, S.rebels.strength - 12); return '帝国はジャクーで新共和国に大きな傷を負わせた。だが、それだけだった。'; } },
     ] },
   { id: 'first_order_founded', once: true, prio: 80, cond: () => S.flags.exile && S.year >= S.exileYear + 3, portrait: 'sith', speaker: 'シス・エターナル', title: 'ファースト・オーダー',
@@ -1233,6 +1237,24 @@ const EVENTS = [
     choices: [
       { label: '発射させる', desc: '反乱勢力（新共和国）-30 / 恐怖 +15 / ファースト・オーダー +10', run: () => { S.rebels.strength = Math.max(0, S.rebels.strength - 30); S.fo.first = Math.min(100, S.fo.first + 10); S.flags.starkiller = true; return fx({ fear: 15 }, 'ホズニアン・プライムは消滅し、新共和国の元老院とその艦隊は失われた。（だがやがて、レジスタンスがスターキラー基地を破壊した）'); } },
       { label: 'まだ隠しておく', desc: '諜報 +6', run: () => fx({ intel: 6 }) },
+    ] },
+  { id: 'exile_vessel', once: true, prio: 75, cond: () => S.flags.exile && S.year >= S.exileYear + 6 && !(S.fo && S.fo.revealed), portrait: 'sith', speaker: 'シス・エターナル', title: '衰える器',
+    text: 'クローンの器が崩れ始めております。生命維持装置につなげば延命はできますが、そのぶん艦隊の建造に回す力が削がれます。',
+    choices: [
+      { label: '器を延命させる', desc: '器の寿命が3年延びる / ファイナル・オーダー艦隊 -10%', run: () => { S.rebornYear += 3; S.fo.fleet = Math.max(0, S.fo.fleet - 10); return '陛下の体は、機械の腕に支えられることになった。'; } },
+      { label: '艦隊を優先する', desc: 'ファイナル・オーダー艦隊 +8%', run: () => { S.fo.fleet = Math.min(100, S.fo.fleet + 8); return '「余の体など、どうでもよい」'; } },
+    ] },
+  { id: 'fo_kylo', once: true, prio: 70, cond: () => S.flags.exile && S.fo && S.fo.founded && S.fo.leader === 'スノーク' && S.year >= S.exileYear + 5, portrait: 'sith', speaker: '最高指導者スノーク', title: 'スカイウォーカーの血',
+    text: 'レイア・オーガナとハン・ソロの息子、ベン・ソロ。ヴェイダーの孫にあたるこの若者の心に、私は闇を囁き続けてまいりました。',
+    choices: [
+      { label: '「その者を手に入れよ」', desc: 'ファースト・オーダー +10 / 暗黒面 +3', run: () => { S.fo.first = Math.min(100, S.fo.first + 10); add('darkside', 3); S.flags.kylo = true; return 'ルークの寺院は燃え、ベン・ソロは「カイロ・レン」となった。'; } },
+      { label: '捨て置け', desc: '何も起こらない', run: () => 'スカイウォーカーの血など、もう要らぬ。' },
+    ] },
+  { id: 'fo_rey', once: true, prio: 68, cond: () => S.flags.exile && S.fo && S.fo.founded && S.year >= S.exileYear + 9, portrait: 'sith', speaker: 'シス・エターナル', title: 'ジャクーの少女',
+    text: '砂漠の惑星ジャクーに、強いフォースを持つ少女がいるようです。陛下の血を引く者──ご子息が遺した娘でございます。',
+    choices: [
+      { label: '連れてこさせる', desc: '暗黒面 +4（彼女が闇に落ちれば、陛下の新たな器となるかもしれない）', run: () => { add('darkside', 4); S.flags.reyHunted = true; return 'ファースト・オーダーは少女の行方を追い始めた。'; } },
+      { label: 'いまは泳がせる', desc: '諜報 +4', run: () => fx({ intel: 4 }) },
     ] },
   { id: 'final_order_exile', once: true, prio: 85, cond: () => S.flags.exile && S.fo && S.fo.fleet >= 100 && !S.fo.revealed, portrait: 'sith', speaker: 'シス・エターナル', title: 'ファイナル・オーダー',
     text: () => `ジストン級スター・デストロイヤーの大艦隊が完成しました。${S.fo.founded ? `ファースト・オーダー（${S.fo.first}）も陛下の号令を待っております。` : ''}<br>いまこそ、銀河に皇帝の帰還を告げる時です。`,
