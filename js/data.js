@@ -148,13 +148,27 @@ const GOALS = {
    目的は複数選べる。数が多いほど力は分散する。st は長官の能力のうち効く能力 */
 const DEPT_PURPOSES = {
   isd: { cat: '軍事', name: 'スター・デストロイヤーの補充', st: 'command', desc: '最新鋭のスター・デストロイヤーを配備（艦隊戦力）', run: m => { const d = bestDesign('sd'); if (!d) { add('military', 2); return '配備できる艦がない（軍事力 +2）'; } const n = Math.max(1, Math.round(m * 1.5)); d.count += n; add('military', 1); return `${d.name} +${n}隻を配備`; } },
+  navy: { cat: '軍事', name: '宇宙軍の自動増強', st: 'command', desc: '最新鋭のスター・デストロイヤー・TIE・（設計があれば）スーパー・スター・デストロイヤーを自動で発注・配備する', run: m => {
+    { const f = fiscalOutlook(); if (f.inc - f.exp < 0 && S.res.credits < 250) { add('military', 1); return '国庫に余裕がないため、新たな発注は控えた（年の収支が黒字になれば再開）'; } }
+    const out = [], sd = bestDesign('sd'), ft = bestDesign('fighter'), ssd = bestDesign('ssd');
+    if (sd) { const n = Math.max(1, Math.round(m * 2)); sd.count += n; out.push(`${sd.name.replace(/スター・デストロイヤー/, 'SD')} +${n}`); }
+    if (ft) { const n = Math.max(2, Math.round(m * 5)); ft.count += n; out.push(`${ft.name.replace(/スターファイター/, '')} +${n}個中隊`); }
+    if (ssd && Math.random() < 0.12 + m * 0.12 && ssd.count < 6) { ssd.count += 1; out.push(`★${ssd.name.replace(/スーパー・スター・デストロイヤー/, 'SSD')} +1`); }
+    add('military', 1); return out.length ? '艦隊配備：' + out.join('・') : '配備できる艦がない（軍事力 +1）'; } },
+  army: { cat: '軍事', name: '地上軍の自動増強', st: 'command', desc: 'ストームトルーパーを募り、AT-AT・AT-STを製造・配備する（陛下の地上部隊）', run: m => {
+    { const f = fiscalOutlook(); if (f.inc - f.exp < 0 && S.res.credits < 250) { add('military', 1); return '国庫に余裕がないため、増強は控えた（年の収支が黒字になれば再開）'; } }
+    const w = walkers(), cap = walkerCap(), t = Math.round(m * 12) + 5;
+    const before = troopsOf('emperor'); if (troopCap('emperor')) S.troops.emperor = Math.min(troopCap('emperor'), before + t);
+    const st = Math.min(cap.atst - w.atst, Math.round(m * 3) + 1), at = Math.min(cap.atat - w.atat, Math.round(m * 1.2) + (Math.random() < 0.5 ? 1 : 0));
+    if (st > 0) w.atst += st; if (at > 0) w.atat += at; add('military', 1);
+    return `兵 +${troopsOf('emperor') - before}${st > 0 ? `・AT-ST +${st}` : ''}${at > 0 ? `・AT-AT +${at}` : ''}（兵 ${troopsOf('emperor')}・AT-AT ${w.atat}・AT-ST ${w.atst}）`; } },
   expand: { cat: '軍事', name: '兵の拡充', st: 'command', desc: '兵を募る（軍事力・陛下の直属部隊）', run: m => { const k = Math.round(m * 2) + 1, t = Math.round(m * 4); add('military', k); if (troopCap('emperor')) S.troops.emperor = Math.min(troopCap('emperor'), troopsOf('emperor') + t); return `兵の拡充（軍事力 +${k}${troopCap('emperor') ? `・直属部隊 +${t}` : ''}）`; } },
   quality: { cat: '軍事', name: '兵の質向上', st: 'command', desc: '訓練で精強に（総攻撃・護衛の質）', run: m => { const k = Math.max(1, Math.round(m * 2)); S.quality = Math.min(60, (S.quality || 0) + k); return `兵の練度 +${k}（${S.quality}）`; } },
   security: { cat: '軍事', name: '要人警護', st: 'command', desc: '陛下・最高司令官・グランドモフらの警備を固める（刺客・謀反に強く）', run: m => `要人警護（警備の力 ${Math.round(m * 10)}）` },
   rebels: { cat: '軍事', name: '反乱軍の掃討', st: 'command', desc: '反乱勢力を削り、基地を探す', run: m => { if (!S.rebels.active || S.rebels.crushed) { add('military', 1); return '掃討すべき反乱軍がいない（演習：軍事力 +1）'; } const k = Math.round(m * 3) + 1; S.rebels.strength = Math.max(0, S.rebels.strength - k); let t = `反乱勢力 -${k}`; if (!S.rebels.baseFound && Math.random() < m / 5) { S.rebels.baseFound = true; t += `・★基地（${planetName(S.rebels.base)}）を発見`; } return t; } },
   garrison: { cat: '軍事', name: '星系の駐留・制圧', st: 'command', desc: '最も不安定な星系に兵を置く（支配）', run: m => { const pl = lowestControl(), k = Math.round(m * 7) + 2; pl.control = Math.min(100, pl.control + k); S.rebels.anger = Math.max(0, S.rebels.anger - 1); return `${pl.name}の支配 +${k}`; } },
   propaganda: { cat: '政治', name: '宣伝・プロパガンダ', st: 'politics', desc: '帝国への支持を集める', run: m => { const k = Math.round(m * 3) + 1; add('support', k); return `支持 +${k}`; } },
-  tax: { cat: '財政', name: '徴税', st: 'politics', desc: '星系から税を集める', run: m => { const k = Math.round(m * 14) + 4; add('credits', k); return `クレジット +${k}`; } },
+  tax: { cat: '財政', name: '徴税', st: 'politics', desc: '星系から税を集める', run: m => { const k = Math.round(m * 22) + 8; add('credits', k); return `クレジット +${k}`; } },
   diplomacy: { cat: '政治', name: '諸勢力との交渉', st: 'politics', desc: '最も関係の悪い勢力との関係改善', run: m => { const f = S.factions.slice().sort((a, b) => a.rel - b.rel)[0], k = Math.round(m * 6) + 2; f.rel = clamp100(f.rel + k); return `${f.name}との関係 +${k}`; } },
   trade: { cat: '財政', name: 'ハイパースペース航路の通行税', st: 'politics', desc: '交易路を押さえて通行税を取る（星系の支配が高いほど多い）', run: m => { const avg = livePlanets().reduce((t, p) => t + p.control, 0) / Math.max(1, livePlanets().length); const k = Math.round(m * 10 + avg / 6); add('credits', k); return `通行税 +${k}`; } },
   mining: { cat: '財政', name: '資源採掘（ケッセルのスパイスなど）', st: 'tech', desc: '鉱山惑星を掘り尽くす（大きく稼ぐが反乱の怒り↑）', run: m => { const k = Math.round(m * 18) + 6; add('credits', k); S.rebels.anger += 1; const pl = lowestControl(); pl.control = Math.max(0, pl.control - 2); return `採掘 +${k}・反乱の怒り +1`; } },
@@ -175,8 +189,9 @@ const DEPT_PURPOSES = {
   fear: { cat: '統治', name: '恐怖による統治', st: 'intrigue', desc: '恐怖で星系を縛る（恐怖↑・支持↓）', run: m => { const k = Math.round(m * 3) + 1; add('fear', k); add('support', -1); return `恐怖 +${k}・支持 -1`; } },
 };
 const DEPT_PRESETS = [
-  { name: '帝国宇宙軍', purposes: ['isd', 'rebels'] },
-  { name: '帝国地上軍', purposes: ['expand', 'garrison'] },
+  { name: '帝国宇宙軍', purposes: ['navy', 'rebels'] },
+  { name: '帝国地上軍', purposes: ['army', 'garrison'] },
+  { name: '帝国軍統合補給本部', purposes: ['navy', 'army'] },
   { name: 'ストームトルーパー兵団', purposes: ['quality', 'security'] },
   { name: '帝国保安局（ISB）', purposes: ['informants', 'intel'] },
   { name: '帝国情報部', purposes: ['intel', 'rebels'] },
@@ -1146,7 +1161,7 @@ const EVENTS = [
   { id: 'hoth', once: true, prio: 48, cond: () => impY(3) && S.rebels.active && !S.rebels.crushed && !planet('hoth').destroyed, portrait: 'officer', speaker: '帝国艦隊', title: 'ホスの戦い',
     text: '探査ドロイドが、氷の惑星ホスで反乱軍の「エコー基地」を発見しました。',
     choices: [
-      { label: 'ブリザード部隊を降下させる', desc: '反乱勢力 -12 / 軍事力 -4（地上部隊が多いほど有利）', run: async () => { const w = troopTotal() / 200 + 0.55; const win = Math.random() < w; await siegeCine(planet('hoth'), { enemy: true, win, result: win ? 'エコー基地、陥落' : '反乱軍、脱出', sub: 'ホスの戦い' }); add('military', -4); S.rebels.strength = Math.max(0, S.rebels.strength - (win ? 12 : 6)); return fx({ fear: 4 }, win ? 'AT-ATがシールド発生装置を破壊し、反乱同盟は多大な犠牲を払ってホスから撤退した。' : '反乱軍の輸送船の多くは、イオン砲の援護で逃げ延びた。〈ミレニアム・ファルコン〉は小惑星帯に消えた。'); } },
+      { label: 'ブリザード部隊を降下させる', desc: '反乱勢力 -12 / 軍事力 -4（地上部隊が多いほど有利）', run: async () => { const w = Math.min(0.92, groundPower() / 500 + 0.5); const win = Math.random() < w; await siegeCine(planet('hoth'), { enemy: true, win, result: win ? 'エコー基地、陥落' : '反乱軍、脱出', sub: 'ホスの戦い' }); add('military', -4); S.rebels.strength = Math.max(0, S.rebels.strength - (win ? 12 : 6)); return fx({ fear: 4 }, win ? 'AT-ATがシールド発生装置を破壊し、反乱同盟は多大な犠牲を払ってホスから撤退した。' : '反乱軍の輸送船の多くは、イオン砲の援護で逃げ延びた。〈ミレニアム・ファルコン〉は小惑星帯に消えた。'); } },
       { label: '軌道から爆撃する', desc: '反乱勢力 -6 / 恐怖 +3', run: () => { S.rebels.strength = Math.max(0, S.rebels.strength - 6); return fx({ fear: 3 }, 'シールドが爆撃を阻んだ。オゼル提督は早すぎる出現の責任を問われた。'); } },
     ] },
   { id: 'cloud_city', once: true, prio: 44, cond: () => impY(3) && S.seen.hoth && act('anakin'), portrait: 'vader', speaker: 'ダース・ヴェイダー', title: 'クラウド・シティの罠',

@@ -31,7 +31,7 @@ function newState() {
     seen: {}, cooldown: {}, queue: [],
     reports: [], log: [], guarded: null, over: false, cause: null, recruited: 0,
     guards: [], guardSeq: 0,
-    troops: { emperor: 0 }, captives: 0, inqCorps: 0,
+    troops: { emperor: 0 }, walkers: { atst: 0, atat: 0 }, captives: 0, inqCorps: 0,
     rightHand: { id: null, goal: 'power' }, exegol: { started: false, progress: 0 },
     ships: { designs: [], queue: [], shuttle: {}, seq: 0, seeded: {} }, newDesigns: [], debt: 0, shipDiscount: 0,
     depts: [], deptSeq: 0, org: { supreme: null, free: 0 }, isd: 0, quality: 0, newEmperor: null,
@@ -82,7 +82,7 @@ function imperialRank(p, d) {
 }
 
 /* ====== 直属部隊 ====== */
-function troopCap(owner) { if (owner === 'emperor') return S.flags.empire ? 120 : S.flags.clonesOrdered ? 60 : 0; const p = P(owner); if (isNewEmp(p)) return 120; return p && p.role && p.status !== 'dead' && !inShadow(p) && p.rank >= RANKS.TOP ? 60 : 0; }
+function troopCap(owner) { if (owner === 'emperor') return S.flags.empire ? 400 : S.flags.clonesOrdered ? 100 : 0; const p = P(owner); if (isNewEmp(p)) return 120; return p && p.role && p.status !== 'dead' && !inShadow(p) && p.rank >= RANKS.TOP ? 60 : 0; }
 function troopsOf(owner) { return (S.troops && S.troops[owner]) || 0; }
 function troopHolders() { return S.people.filter(p => troopCap(p.id) > 0); }
 function moveTroops(from, to, n) {
@@ -94,6 +94,10 @@ function troopCleanup() {
   for (const id of Object.keys(S.troops)) if (id !== 'emperor' && troopCap(id) <= 0 && S.troops[id] > 0) { const n = S.troops[id]; S.troops[id] = 0; S.troops.emperor = Math.min(troopCap('emperor'), troopsOf('emperor') + n); }
 }
 function troopTotal() { return Object.values(S.troops).reduce((a, b) => a + b, 0); }
+/* 地上戦力＝兵＋ウォーカー（AT-STは兵3、AT-ATは兵10に相当） */
+function walkers() { return S.walkers || (S.walkers = { atst: 0, atat: 0 }); }
+function groundPower() { const w = walkers(); return troopTotal() + w.atst * 3 + w.atat * 10; }
+function walkerCap() { return { atst: S.flags.empire ? 60 : 0, atat: S.flags.empire ? 24 : 0 }; }
 
 /* ====== 近衛兵（ロイヤル・ガード） ====== */
 const GUARD_A = ['カ', 'ヴォ', 'ザル', 'ドレ', 'ケス', 'ラン', 'トル', 'マル', 'ベイ', 'グラ', 'シェ', 'ノル', 'ハル', 'イェ', 'ロウ', 'ゼン'];
@@ -427,7 +431,7 @@ function plotStrike(a) {
 
 /* ---- 1年の進行 ---- */
 function income() {
-  let v = 20 + Math.round(avgControl() / 3) + Math.round(S.res.support / 8) + (S.flags.empire ? Math.round(S.res.fear / 10) : 0);
+  let v = 45 + Math.round(avgControl() / 2) + Math.round(S.res.support / 8) + (S.flags.empire ? Math.round(S.res.fear / 10) : 0);
   if (S.doctrine === 'benevolent' || S.doctrine === 'militarism') v -= 10;
   if (S.doctrine === 'alliance') v += 5;
   if (S.flags.senateDissolved) v += 10;
@@ -439,7 +443,7 @@ function income() {
 /* 帝国の税収：支配の行き届いた星系ほど多く納める */
 function imperialTax() {
   if (!S.flags.empire) return 0;
-  return Math.round(livePlanets().reduce((t, p) => t + p.control, 0) / 100 * 7);
+  return Math.round(livePlanets().reduce((t, p) => t + p.control, 0) / 100 * 11);
 }
 /* 一年の収支の見込み（予算・近衛兵・直属部隊・艦隊・部署・国債） */
 function fiscalOutlook() {
@@ -449,8 +453,9 @@ function fiscalOutlook() {
   const ships = S.ships ? Math.round(S.ships.designs.reduce((t, d) => t + d.count * d.cost * SHIP_UPKEEP, 0)) : 0;
   const depts = (S.depts || []).reduce((t, d) => t + deptUpkeep(d.v), 0);
   const debt = Math.min(S.debt || 0, 180);
-  const exp = 25 + ng * 2 + Math.ceil(tt / 8) + ships + depts + debt;
-  return { inc, exp, parts: { 予算: 25, 近衛兵: ng * 2, 直属部隊: Math.ceil(tt / 8), 艦隊: ships, 部署: depts, 国債: debt } };
+  const gu = (tt || walkers().atat || walkers().atst) ? Math.ceil(tt / 14) + walkers().atat + Math.ceil(walkers().atst / 3) : 0;
+  const exp = 25 + ng * 2 + gu + ships + depts + debt;
+  return { inc, exp, parts: { 予算: 25, 近衛兵: ng * 2, 地上部隊: gu, 艦隊: ships, 部署: depts, 国債: debt } };
 }
 function agingDecline() {
   const a = S.age;
@@ -475,6 +480,29 @@ function monthsToAp() { return S.ap >= S.apMax ? 0 : Math.ceil((1 - (S.apProg ||
 
 /* ====== 時の流れ：ひと月ごとの処理 ======
    年に一度の仕事は月ごとに分散させる：1月＝会計年度・加齢、4月＝戦況と反乱、7月＝尋問と右腕、9月＝新皇帝、12月＝年の締め */
+/* ====== 反乱軍の襲撃：帝国樹立後、反乱同盟がときおり星系を襲う ====== */
+function rebelStrikeEvent() {
+  const p = livePlanets().filter(x => x.id !== 'coruscant').sort(() => Math.random() - .5)[0];
+  const space = Math.random() < 0.5;
+  const foe = Math.round(10 + S.rebels.strength * 0.6 + R(0, 20));
+  const fleetP = fleetPower() / 2.5 + S.res.military / 5 + militaryBonus(), groundP = groundPower() / 2 + S.res.military / 5 + militaryBonus();
+  const odds = v => v >= foe + 15 ? '優勢' : v >= foe - 10 ? '五分' : '劣勢';
+  const fight = async (kind) => {
+    const mine = (kind === 'space' ? fleetP : groundP) + R(0, 30), win = mine >= foe + R(0, 20);
+    await siegeCine(p, { enemy: true, win, space: kind === 'space', ground: kind === 'ground', result: win ? `${p.name}、反乱軍を撃退` : `${p.name}、反乱軍に奪われる`, sub: kind === 'space' ? '艦隊決戦' : '地上戦' });
+    if (win) { S.rebels.strength = Math.max(0, S.rebels.strength - R(4, 8)); p.control = Math.min(100, p.control + 8); S.rebels.battlesWon = (S.rebels.battlesWon || 0) + 1; return fx({ fear: 3 }, `${p.name}で反乱軍を撃退した（反乱勢力 減少）。`); }
+    p.control = Math.max(0, p.control - 15); S.rebels.strength = Math.min(95, S.rebels.strength + 3);
+    if (kind === 'space') { const d = S.ships.designs.filter(x => x.count && x.cat === 'sd')[0]; if (d) d.count = Math.max(0, d.count - Math.max(1, Math.ceil(d.count / 8))); }
+    else { S.troops.emperor = Math.max(0, troopsOf('emperor') - 15); walkers().atst = Math.max(0, walkers().atst - 2); walkers().atat = Math.max(0, walkers().atat - 1); }
+    return fx({ military: -5 }, `${p.name}での戦いに敗れた。`);
+  };
+  return { id: 'rebel_strike', portrait: 'rebel', speaker: '帝国軍司令部', title: space ? `反乱軍艦隊、${p.name}に出現` : `反乱軍、${p.name}に上陸`,
+    text: space ? `反乱同盟の艦隊が${p.name}の軌道に現れ、帝国の補給艦隊を襲っています。<br>帝国艦隊：戦力 ${fleetPower()}（見込み：<b>${odds(fleetP)}</b>）` : `反乱軍の地上部隊が${p.name}に上陸し、帝国の拠点を攻めています。<br>地上部隊 ${troopTotal()}・AT-AT ${walkers().atat}・AT-ST ${walkers().atst}（見込み：<b>${odds(groundP)}</b>）`,
+    choices: [
+      { label: space ? '艦隊で迎え撃つ' : '地上部隊とウォーカーで迎え撃つ', desc: '勝てば反乱勢力を削る。負ければ艦か兵を失う', run: () => fight(space ? 'space' : 'ground') },
+      { label: space ? '地上を固めて艦隊は温存する' : '艦隊の軌道爆撃で支援する', desc: space ? `${p.name}の支配 -6` : '艦隊の戦力で戦う（地上戦力が劣勢なときに）', run: () => space ? (p.control = Math.max(0, p.control - 6), `${p.name}の補給路は寸断された。`) : fight('space') },
+    ] };
+}
 function musicAuto() {
   if (S.crisis) return 'crisis';
   if (!S.flags.chancellor) return 'republic';
@@ -534,8 +562,15 @@ async function monthTick() {
       guardCleanup(); troopCleanup();
       // 直属部隊の維持費
       const tt = troopTotal();
-      if (tt) { const up = Math.ceil(tt / 8); if (S.res.credits >= up) { S.res.credits -= up; rep.push(`直属部隊${tt}の維持費 -${up}`); } else { S.troops.emperor = Math.max(0, troopsOf('emperor') - 10); rep.push('⚠ 直属部隊の維持費が払えず、兵が離散した'); } }
+      if (tt || walkers().atat || walkers().atst) { const up = Math.ceil(tt / 14) + walkers().atat + Math.ceil(walkers().atst / 3); if (S.res.credits >= up) { S.res.credits -= up; rep.push(`地上部隊${tt}・AT-AT ${walkers().atat}・AT-ST ${walkers().atst}の維持費 -${up}`); } else { S.troops.emperor = Math.max(0, troopsOf('emperor') - 10); rep.push('⚠ 直属部隊の維持費が払えず、兵が離散した'); } }
       shipUpkeep(rep);
+      if (S.flags.empire) {   // 部署がなくても、軍最高司令官が最低限の補充を行う
+        const has = k => S.depts.some(d => !d.halted && d.purposes.includes(k)), mc = holder('military');
+        const out = [];
+        if (!has('navy') && !has('isd')) { const sd = bestDesign('sd'), ft = bestDesign('fighter'); if (sd) { sd.count += 1; out.push('SD +1'); } if (ft) { ft.count += 2; out.push('TIE +2個中隊'); } }
+        if (!has('army') && !has('expand')) { const b = troopsOf('emperor'); S.troops.emperor = Math.min(troopCap('emperor'), b + 8); if (walkers().atst < walkerCap().atst) walkers().atst += 1; out.push(`兵 +${troopsOf('emperor') - b}・AT-ST +1`); }
+        if (out.length) rep.push(`${mc ? '軍最高司令官' + dn(mc) : '帝国軍'}が最低限の補充を行った（${out.join('・')}）※「帝国宇宙軍」「帝国地上軍」部署を作れば大規模に自動増強される`);
+      }
       imperialPolicies(rep);
       appearTick(rep);
       drift(rep);
@@ -607,6 +642,7 @@ async function monthEvents() {
   while (S.queue.length && !evs.length) { const q = S.queue.shift(); if (q.type === 'betrayal') { const a = act(q.id); if (a) evs.push(betrayalEvent(a)); } }
   { const se = EVENTS.find(e => e.id === 'snap_election'); if (!evs.length && safeCond(se)) evs.push(se); }
   if (!evs.length && !S.flags.order66 && S.res.exposure >= 65 && S.res.exposure < 100 && (S.jediStrikeAt || -99) <= S.mabs - 18 && Math.random() < (S.res.exposure - 55) / 300) { S.jediStrikeAt = S.mabs; evs.push(jediStrikeEvent()); }
+  if (!evs.length && S.flags.empire && S.rebels.active && !S.rebels.crushed && S.rebels.strength >= 15 && (S.rebelStrikeAt ?? -99) <= S.mabs - 5 && Math.random() < 0.09 + S.rebels.strength / 900) { S.rebelStrikeAt = S.mabs; evs.push(rebelStrikeEvent()); }
   if (!evs.length) { const sc = EVENTS.filter(e => e.once && !S.seen[e.id] && safeCond(e)).sort((a, b) => (b.prio || 0) - (a.prio || 0))[0]; if (sc) evs.push(sc); }
   if (!evs.length && Math.random() < 0.07) {
     const pool = EVENTS.filter(e => !e.once && safeCond(e) && (S.cooldown[e.id] ?? -99) <= S.turn - 4);
@@ -831,7 +867,7 @@ function shipTick(rep) {
   }
   S.ships.queue = S.ships.queue.filter(q => q.left > 0);
 }
-const SHIP_UPKEEP = 0.03;   // 艦の年間維持費＝建造費の3%
+const SHIP_UPKEEP = 0.02;   // 艦の年間維持費＝建造費の3%
 function shipUpkeep(rep) {
   const up = Math.round(S.ships.designs.reduce((t, d) => t + d.count * d.cost * SHIP_UPKEEP, 0));
   if (!up) return;
@@ -1217,7 +1253,7 @@ const ACTIONS = [
     run: async () => {
       const bp = planet(S.rebels.base);
       const as = await MG.aim({ target: `${bp.name}の反乱軍基地`, title: '艦隊砲撃 照準', color: '#4a6a8a' });
-      const mine = S.res.military / 3 + (S.flags.ds === 2 ? 15 : 0) + R(0, 40) + (act('anakin') ? 10 : 0) + militaryBonus() / 2 + (as - 0.5) * 40 + troopTotal() / 6 + fleetPower() / 8, theirs = S.rebels.strength + 45 + R(0, 40);
+      const mine = S.res.military / 3 + (S.flags.ds === 2 ? 15 : 0) + R(0, 40) + (act('anakin') ? 10 : 0) + militaryBonus() / 2 + (as - 0.5) * 40 + groundPower() / 6 + fleetPower() / 8, theirs = S.rebels.strength + 45 + R(0, 40);
       await siegeCine(bp, { enemy: true, win: mine >= theirs, result: mine >= theirs ? `${bp.name}、制圧` : '攻撃は退けられた', sub: '反乱軍基地への総攻撃' });
       S.rebels.baseFound = false; S.rebels.base = nextBase(bp.id);
       if (mine >= theirs) {
@@ -1450,7 +1486,7 @@ function arrivalOpts(theme, place, lines, sub) {
   return {
     theme, place, lines, sub: sub || yearStr(S.year),
     troop: troopKind(), royal: emp,
-    cols: Math.max(3, Math.min(9, 3 + Math.floor(troopTotal() / 15))), rear: troopTotal() >= 30 ? Math.floor(troopTotal() / 25) : 0,
+    cols: Math.max(3, Math.min(9, 3 + Math.floor(troopTotal() / 30))), rear: troopTotal() >= 30 ? Math.floor(troopTotal() / 40) : 0, atat: walkers().atat, atst: walkers().atst,
     kneeler: emp && act('anakin') ? 'vader' : 'officer',
     announce: emp ? '皇帝陛下、ご到着！' : S.flags.chancellor ? '最高議長閣下、ご到着！' : 'パルパティーン議員、ご到着',
   };
@@ -1553,7 +1589,7 @@ function fleetCounts() {
 }
 function siegeCine(p, o = {}) {
   const c = fleetCounts();
-  return Cine.siege({ place: p ? p.name : '', theme: p ? p.theme : 'desert', ...c, troops: troopTotal(), troop: troopKind(), planetGrad: !p ? 'g-planet' : ['desert'].includes(p.theme) ? 'g-gas' : p.theme === 'mustafar' ? 'g-gas' : p.theme === 'ice' ? 'g-moon' : p.theme === 'forest' || p.theme === 'swamp' ? 'g-endor' : 'g-planet', ...o });
+  return Cine.siege({ place: p ? p.name : '', theme: p ? p.theme : 'desert', ...c, troops: troopTotal(), atat: walkers().atat, atst: walkers().atst, rebels: S.rebels.active && !S.rebels.crushed ? S.rebels.strength : 30, troop: troopKind(), planetGrad: !p ? 'g-planet' : ['desert'].includes(p.theme) ? 'g-gas' : p.theme === 'mustafar' ? 'g-gas' : p.theme === 'ice' ? 'g-moon' : p.theme === 'forest' || p.theme === 'swamp' ? 'g-endor' : 'g-planet', ...o });
 }
 /* ====== 最後の抵抗：滅亡の淵で、育てた艦隊と兵で抗う ====== */
 const LASTSTAND_CAUSES = ['civilwar', 'bankrupt', 'rebels', 'coup'];
@@ -1582,7 +1618,7 @@ async function lastStand(cause) {
   for (let i = 0; i < fronts.length; i++) {
     const p = fronts[i];
     const foe = cause === 'coup' ? `${S.traitor || '反逆者'}の艦隊` : cause === 'rebels' ? '反乱同盟軍' : '反乱した星系軍';
-    const mine = Math.round(fleetPower() / 3 + troopTotal() / 3 + S.res.military / 4 + militaryBonus() + (S.flags.ds === 2 || S.flags.ds2 === 2 ? 15 : 0));
+    const mine = Math.round(fleetPower() / 3 + groundPower() / 4 + S.res.military / 4 + militaryBonus() + (S.flags.ds === 2 || S.flags.ds2 === 2 ? 15 : 0));
     const theirs = Math.round(35 + (cause === 'rebels' ? S.rebels.strength / 2 : 20) + (cause === 'coup' ? 25 : 0) + i * 6);
     const ch = await UI.modal({ portrait: holder('military') ? holder('military').portrait || 'officer' : 'officer', speaker: '帝国軍司令部', title: `${p.name}──${foe}（${i + 1}/${fronts.length}）`,
       body: `${p.name}が${foe}の手に落ちようとしています。<br>帝国の戦力：艦隊戦力 ${fleetPower()}（SD ${c.sd}・SSD ${c.ssd}・TIE ${c.fighters}個中隊）・地上部隊 ${troopTotal()}・軍事力 ${S.res.military}<br>見込み：<b>${mine >= theirs + 15 ? '優勢' : mine >= theirs - 10 ? '五分' : '劣勢'}</b>`,
@@ -1684,7 +1720,7 @@ function load() {
     const d = localStorage.getItem(SAVE_KEY); const s = d ? JSON.parse(d) : null;
     if (s) {
       if (!s.guards) { s.guards = []; s.guardSeq = 0; }
-      s.troops = s.troops || { emperor: 0 }; s.captives = s.captives || 0; s.inqCorps = s.inqCorps || 0;
+      s.troops = s.troops || { emperor: 0 }; s.walkers = s.walkers || { atst: 0, atat: 0 }; s.captives = s.captives || 0; s.inqCorps = s.inqCorps || 0;
       s.rightHand = s.rightHand || { id: null, goal: 'power' }; s.exegol = s.exegol || { started: false, progress: 0 };
       for (const pl of PLANETS) if (!s.planets.some(x => x.id === pl.id)) s.planets.push({ ...pl });
       if (!s.ships) { s.ships = { designs: [], queue: [], shuttle: {}, seq: 0, seeded: {} }; s.newDesigns = []; s.debt = 0; s.shipDiscount = 0; s.month = s.month || 1; s.mabs = s.mabs || 0; s.apProg = 0; }

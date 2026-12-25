@@ -94,6 +94,12 @@ const Cine = (() => {
     <rect x="70" y="-150" width="44" height="30" rx="4" fill="#9a9fa6" stroke="#5a5f66" stroke-width="2"/><rect x="110" y="-132" width="10" height="4" fill="#333"/>
     <rect x="-46" y="-106" width="11" height="106" fill="#7a7f86"/><rect x="-26" y="-106" width="11" height="106" fill="#6a6f76"/><rect x="20" y="-106" width="11" height="106" fill="#7a7f86"/><rect x="38" y="-106" width="11" height="106" fill="#6a6f76"/>
     <rect x="-50" y="-6" width="19" height="6" fill="#555"/><rect x="16" y="-6" width="19" height="6" fill="#555"/></g>
+  <g id="f-atst"><rect x="-16" y="-92" width="32" height="24" rx="5" fill="#8a8f96" stroke="#5a5f66" stroke-width="2"/><rect x="12" y="-84" width="10" height="5" fill="#333"/><rect x="-8" y="-88" width="14" height="4" fill="#222"/>
+    <path d="M-8 -68L-14 -36L-6 0M8 -68L14 -36L6 0" stroke="#6a6f76" stroke-width="5" fill="none"/><rect x="-12" y="-4" width="12" height="4" fill="#555"/><rect x="2" y="-4" width="12" height="4" fill="#555"/></g>
+  <g id="f-moncal"><path d="M0 0Q40 -26 150 -20Q190 -8 190 0Q190 8 150 20Q40 26 0 0Z" fill="#b8c4b0" stroke="#6a7468" stroke-width="2"/><circle cx="60" cy="-6" r="4" fill="#6a7468"/><circle cx="100" cy="6" r="4" fill="#6a7468"/>
+    <ellipse cx="192" cy="0" rx="6" ry="10" fill="url(#g-engine)"/></g>
+  <g id="f-corvette"><rect x="0" y="-6" width="70" height="12" fill="#e0d8cc" stroke="#8a8270"/><rect x="70" y="-12" width="26" height="24" fill="#d8cfc0" stroke="#8a8270"/><ellipse cx="98" cy="0" rx="4" ry="9" fill="#ff9a6a"/></g>
+  <g id="f-rsoldier"><path d="M-7 0L-5 -30L5 -30L7 0Z" fill="#6a6040"/><circle cx="0" cy="-36" r="6" fill="#a89870"/><line x1="4" y1="-24" x2="16" y2="-26" stroke="#333" stroke-width="2.5"/></g>
   <g id="f-assassin"><path d="M-12 0L-8 -60Q0 -76 8 -60L12 0Z" fill="#1c1a22" stroke="#6a2a2a" stroke-width="1.5"/><circle cx="0" cy="-70" r="8" fill="#1c1a22" stroke="#6a2a2a" stroke-width="1.5"/><line x1="10" y1="-40" x2="26" y2="-62" stroke="#ff3a2a" stroke-width="3" style="filter:drop-shadow(0 0 4px #f33)"/><rect x="-5" y="-72" width="10" height="2" fill="#c33"/></g>
   <g id="f-vader">
     <path d="M-22 0L-12 -66H12L22 0Z" fill="#050507"/>
@@ -231,6 +237,8 @@ const Cine = (() => {
     const kneeler = o.kneeler === 'vader' ? 'f-vader' : 'f-officer';
     const html = `<svg class="cine-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><g id="cam">${DEFS}
       ${hang ? hangar(o.theme) : outdoor(o.theme)}
+      ${!hang && o.atat ? Array.from({ length: Math.min(6, o.atat) }, (_, i) => `<g transform="translate(${i % 2 ? 1180 + (i >> 1) * 150 : 420 - (i >> 1) * 150},${436 + (i >> 1) * 6}) scale(${(.42 + (i >> 1) * .05).toFixed(2)})"><use href="#f-atat"/></g>`).join('') : ''}
+      ${!hang && o.atst ? Array.from({ length: Math.min(8, o.atst) }, (_, i) => `<g transform="translate(${i % 2 ? 1040 + (i >> 1) * 90 : 560 - (i >> 1) * 90},${470 + (i >> 1) * 10}) scale(.55)"><use href="#f-atst"/></g>`).join('') : ''}
       ${SHUTTLE}
       <g id="kn"><use href="#${kneeler}"/></g>
       <g id="of2" transform="translate(965,668) scale(.85)"><use href="#f-officer"/></g>
@@ -374,19 +382,29 @@ const Cine = (() => {
     ships.sort((a, b) => Math.sin(a.a) - Math.sin(b.a));
     const shipSvg = ships.map((sh, i) => `<g id="s${i}" opacity="0"><use href="#${sh.id}"/></g>`).join('');
     const ties = Array.from({ length: ntie }, (_, i) => `<use class="tie" href="#f-tie" data-i="${i}" opacity="0"/>`).join('');
-    const foes = o.enemy ? Array.from({ length: 18 }, (_, i) => `<use class="foe" href="#f-rebel" data-i="${i}"/>`).join('') : '';
+    const foes = o.enemy ? Array.from({ length: Math.min(40, 10 + Math.round((o.rebels || 30) / 3)) }, (_, i) => `<use class="foe" href="#f-rebel" data-i="${i}"/>`).join('') : '';
+    // 反乱軍の艦隊（反乱勢力に応じて増える）：画面左から現れ、帝国艦隊と撃ち合う
+    const nreb = o.enemy ? Math.min(14, 2 + Math.round((o.rebels || 30) / 8)) : 0;
+    const rebs = Array.from({ length: nreb }, (_, i) => ({ id: i % 3 === 2 ? 'f-corvette' : 'f-moncal', x: 120 + R() * 380, y: 160 + (i / Math.max(1, nreb)) * 560 + R() * 30, sc: 0.45 + R() * 0.35, die: 4300 + R() * 3600 }));
+    const rebSvg = rebs.map((r, i) => `<g id="r${i}" class="reb" transform="translate(${f1(r.x)},${f1(r.y)}) scale(${r.sc.toFixed(3)})"><use href="#${r.id}"/></g>`).join('');
     let bolts = '';
-    if (space && o.enemy !== 'none') for (let i = 0; i < 26; i++) {
+    if (space && o.enemy) for (let i = 0; i < 70; i++) {
+      const sh = ships[(i * 7) % Math.max(1, ships.length)], rb = rebs[i % Math.max(1, nreb)]; if (!sh || !rb) break;
+      const x = PX + Math.cos(sh.a) * sh.rx, y = PY + Math.sin(sh.a) * sh.ry, rx = rb.x + 90 * rb.sc, ry = rb.y;
+      const at = 3300 + R() * 4600, mine = i % 2 === 0;
+      const [x1, y1, x2, y2] = mine ? [x, y, rx + (R() - .5) * 40, ry + (R() - .5) * 20] : [rx, ry, x + (R() - .5) * 30, y + (R() - .5) * 20];
+      const col = mine ? '#6cff6a' : '#ff4a3a';
+      bolts += `<line data-at="${f1(at)}" data-until="${f1(at + 220)}" x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${col}" stroke-width="3" style="filter:drop-shadow(0 0 5px ${col})"/>`;
+      bolts += `<circle data-at="${f1(at + 180)}" data-until="${f1(at + 600)}" cx="${f1(x2)}" cy="${f1(y2)}" r="${f1(6 + R() * 12)}" fill="#ffb060" opacity=".9"/>`;
+    }
+    else if (space && o.enemy !== 'none' && !o.review) for (let i = 0; i < 20; i++) {
       const sh = ships[i % Math.max(1, ships.length)]; if (!sh) break;
-      const x = PX + Math.cos(sh.a) * sh.rx, y = PY + Math.sin(sh.a) * sh.ry;
-      const tx = PX + (R() - .5) * PR * 1.4, ty = PY + (R() - .5) * PR * 1.4;
-      const at = 4200 + R() * 3400;
+      const x = PX + Math.cos(sh.a) * sh.rx, y = PY + Math.sin(sh.a) * sh.ry, tx = PX + (R() - .5) * PR * 1.4, ty = PY + (R() - .5) * PR * 1.4, at = 4200 + R() * 3400;
       bolts += `<line data-at="${f1(at)}" data-until="${f1(at + 260)}" x1="${f1(x)}" y1="${f1(y)}" x2="${f1(tx)}" y2="${f1(ty)}" stroke="#6cff6a" stroke-width="3" style="filter:drop-shadow(0 0 6px #6cff6a)"/>`;
-      if (o.enemy) bolts += `<circle data-at="${f1(at + 200)}" data-until="${f1(at + 700)}" cx="${f1(tx)}" cy="${f1(ty)}" r="${f1(8 + R() * 14)}" fill="#ffb060" opacity=".9"/>`;
     }
     // 地上部隊
     const nt = Math.max(8, Math.min(220, Math.round((o.troops || 0) * 1.4)));
-    const nw = Math.min(7, Math.floor((o.troops || 0) / 35));
+    const nw = o.atat != null ? Math.min(8, o.atat) : Math.min(7, Math.floor((o.troops || 0) / 35));
     let gs = '';
     if (ground) {
       const cols = Math.min(22, Math.max(4, Math.ceil(Math.sqrt(nt * 2.2))));
@@ -397,21 +415,33 @@ const Cine = (() => {
         gs += `<use href="#f-${o.troop || 'trooper'}" transform="translate(${f1(x)},${f1(y)}) scale(${sc.toFixed(3)})"/>`;
       }
     }
+    const nst = Math.min(12, o.atst || 0);
     const walk = Array.from({ length: nw }, (_, i) => `<g class="atat" data-i="${i}"><use href="#f-atat"/></g>`).join('');
+    const stw = Array.from({ length: nst }, (_, i) => `<g class="atst" data-i="${i}"><use href="#f-atst"/></g>`).join('');
+    // 反乱軍の塹壕線（地平線沿い）
+    let trench = '';
+    if (ground && o.enemy) {
+      const nr = Math.min(40, 10 + Math.round((o.rebels || 30) / 3));
+      trench = `<path d="M0 438Q400 430 800 438T1600 436V458H0Z" fill="#2a261e"/>`;
+      for (let i = 0; i < nr; i++) trench += `<use class="rs" data-i="${i}" href="#f-rsoldier" transform="translate(${f1(30 + i * (1540 / nr) + R() * 20)},${f1(450 + R() * 4)}) scale(.8)"/>`;
+      for (let i = 0; i < 4; i++) trench += `<g transform="translate(${200 + i * 400},446)"><rect x="-14" y="-20" width="28" height="20" fill="#5a5448"/><line x1="0" y1="-14" x2="26" y2="-24" stroke="#5a5448" stroke-width="5"/></g>`;
+    }
+    let gb = '';
+    if (ground && o.enemy) for (let i = 0; i < 30; i++) { const at = S1 + 1800 + R() * 5200, x = 100 + R() * 1400; gb += `<line data-at="${f1(at)}" data-until="${f1(at + 160)}" x1="${f1(x)}" y1="${f1(380 + R() * 60)}" x2="${f1(x + (R() - .5) * 200)}" y2="${f1(446)}" stroke="#6cff6a" stroke-width="3"/><circle data-at="${f1(at + 140)}" data-until="${f1(at + 500)}" cx="${f1(x)}" cy="446" r="${f1(8 + R() * 14)}" fill="#ffb060" opacity=".9"/>`; }
     let rb = '';
     if (ground && o.enemy) for (let i = 0; i < 22; i++) { const at = S1 + 2200 + R() * 4800, x = R() * 1600; rb += `<line data-at="${f1(at)}" data-until="${f1(at + 180)}" x1="${f1(x)}" y1="${f1(380 + R() * 40)}" x2="${f1(x + (R() - .5) * 400)}" y2="${f1(560 + R() * 200)}" stroke="#ff4a3a" stroke-width="3"/>`; }
     const capSpace = [nssd ? `スーパー・スター・デストロイヤー ${o.ssd}` : '', nsd ? `スター・デストロイヤー ${o.sd}` : '', o.fighters ? `TIE ${o.fighters}個中隊` : ''].filter(Boolean).join('　') || '小艦隊';
     const html = `<svg class="cine-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">${DEFS}
       ${space ? `<g data-at="0" data-until="${S1}" class="on"><rect width="1600" height="900" fill="#010104"/>${stars(260, 0, 0, 1600, 900, 31)}
         <circle cx="${PX}" cy="${PY}" r="${PR}" fill="url(#${o.planetGrad || 'g-planet'})"/><circle cx="${PX}" cy="${PY}" r="${PR + 6}" fill="none" stroke="#9fd0ff" stroke-width="3" opacity=".25"/>
-        <g id="foes">${foes}</g>${bolts}<g id="fleet">${shipSvg}</g><g id="ties">${ties}</g>
+        <g id="rebs">${rebSvg}</g><g id="foes">${foes}</g><g id="fleet">${shipSvg}</g>${bolts}<g id="ties">${ties}</g>
         <g id="streaks"></g></g>` : ''}
-      ${ground ? `<g data-at="${S1}" data-until="${T}"><g id="gcam">${outdoor(o.theme || 'desert')}${walk}<g id="gtroops">${gs}</g>${rb}</g></g>` : ''}
+      ${ground ? `<g data-at="${S1}" data-until="${T}"><g id="gcam">${outdoor(o.theme || 'desert')}${trench}${walk}<g id="gtroops">${gs}</g>${stw}${rb}${gb}</g></g>` : ''}
       <rect id="flash" width="1600" height="900" fill="#000" opacity="1"/></svg>
       <div class="lb top"></div><div class="lb bot"></div>
       ${space ? `<div class="cine-place" data-at="500" data-until="${S1 - 400}"><small>${o.sub || '帝国艦隊、出撃'}</small>${o.place || ''}</div>
-      <div class="cine-line" data-at="3000" data-until="${S1}"><b>${o.review ? '観閲' : '宇宙軍'}</b>${capSpace}</div>` : ''}
-      ${ground ? `<div class="cine-line" data-at="${S1 + 900}" data-until="${S1 + S2}"><b>${o.review ? '地上部隊の行進' : '地上侵攻'}</b>地上部隊 ${o.troops || 0}${nw ? `　AT-AT ${nw}機` : ''}</div>` : ''}
+      <div class="cine-line" data-at="3000" data-until="${S1}"><b>${o.review ? '観閲' : o.enemy ? '艦隊決戦' : '宇宙軍'}</b>${capSpace}${nreb ? `<br><small style="color:#f99">反乱軍艦隊 ${nreb}隻</small>` : ''}</div>` : ''}
+      ${ground ? `<div class="cine-line" data-at="${S1 + 900}" data-until="${S1 + S2}"><b>${o.review ? '地上部隊の行進' : '地上戦'}</b>地上部隊 ${o.troops || 0}${o.atat ? `　AT-AT ${o.atat}機` : ''}${o.atst ? `　AT-ST ${o.atst}機` : ''}</div>` : ''}
       ${o.result ? `<div class="cine-big ${o.win ? 'gold' : 'red'}" data-at="${S1 + S2 + 200}">${o.result}</div>` : ''}`;
     const upd = (t, el) => {
       el.querySelector('#flash').setAttribute('opacity', f1(clamp(1 - t / 600) + clamp((t - T + 500) / 500) + (S1 && t > S1 - 300 && t < S1 + 300 ? 1 - Math.abs(t - S1) / 300 : 0)));
@@ -432,6 +462,9 @@ const Cine = (() => {
           const a = i * 1.3 + t / 2200, r = 230 + (i * 23) % 120;
           u.setAttribute('opacity', dead ? '0' : '1'); u.setAttribute('transform', `translate(${f1(PX + Math.cos(a) * r)},${f1(PY + Math.sin(a) * r * 0.6)}) scale(1.3)`);
         });
+        rebs.forEach((r, i) => { const g = el.querySelector('#r' + i); if (!g) return; const k = clamp((t - 1500) / 2500), dead = o.win ? t > r.die : (i % 3 === 0 && t > r.die);
+          g.setAttribute('opacity', dead ? '0' : f1(clamp(k * 2))); g.setAttribute('transform', `translate(${f1(r.x - 300 + eo(k) * 300)},${f1(r.y)}) scale(${r.sc.toFixed(3)})`); });
+        if (o.enemy && !o.win) ships.forEach((sh, i) => { if (i % 4 === 0 && t > 5200 + i * 40) el.querySelector('#s' + i).setAttribute('opacity', '0'); });
         const c = 1 + .08 * clamp(t / S1);
         el.querySelector('#fleet').parentNode.setAttribute('transform', `translate(800 450) scale(${c.toFixed(4)}) translate(-800 -450)`);
       }
@@ -442,6 +475,11 @@ const Cine = (() => {
           const i = +g.dataset.i, x = (i % 2 ? 1250 : 350) + (i - nw / 2) * 120 + (i % 2 ? -1 : 1) * k * 80, sc = 0.55 + (i % 3) * 0.12, bob = Math.abs(Math.sin(t / 500 + i)) * 4;
           g.setAttribute('transform', `translate(${f1(x)},${f1(452 + (i % 3) * 18 - bob)}) scale(${sc.toFixed(3)})`);
         });
+        el.querySelectorAll('.atst').forEach(g => {
+          const i = +g.dataset.i, x = 90 + i * (1420 / Math.max(1, nst - 1)) + Math.sin(i * 2.3) * 40, y = 600 + (i % 3) * 70 - k * 60, sc = 0.95 + (i % 3) * 0.3, bob = Math.abs(Math.sin(t / 300 + i)) * 3;
+          g.setAttribute('transform', `translate(${f1(x)},${f1(y - bob)}) scale(${sc.toFixed(3)})`);
+        });
+        el.querySelectorAll('.rs').forEach(u => { const i = +u.dataset.i; if (o.win ? t > S1 + 2600 + i * 120 : (i % 4 === 0 && t > S1 + 3000 + i * 100)) u.setAttribute('opacity', '0'); });
         el.querySelector('#gcam').setAttribute('transform', `translate(800 450) scale(${(1 + .05 * k).toFixed(4)}) translate(-800 -450)`);
       }
     };
