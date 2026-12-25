@@ -353,6 +353,9 @@ const CANON = [
   { y: 0, t: '帝国元老院を解散し、地方総督に直接支配させる', ok: () => S.flags.senateDissolved },
   { y: 4, t: '第二デス・スターを囮にエンドアで罠を張る', ok: () => S.flags.endorDone },
   { y: 4, t: 'ベイダーに裏切られて反応炉へ落とされる──だがクローンの器に魂を移して生き延びる', ok: () => S.flags.reborn },
+  { y: 5, t: 'ジャクーの戦いとコンティンジェンシー計画', ok: () => S.fo && S.fo.contingency },
+  { y: 21, t: '傀儡の最高指導者のもとにファースト・オーダーを築く', ok: () => S.fo && S.fo.founded },
+  { y: 34, t: 'スターキラー基地がホズニアン・プライムを撃つ', ok: () => S.flags.starkiller },
   { y: 35, t: 'エグゼゴルから「ファイナル・オーダー」艦隊を率いて帰還する', ok: () => S.flags.finalOrder },
 ];
 
@@ -1203,7 +1206,50 @@ const EVENTS = [
     text: '「我らが主よ。エグゼゴルにて、御身の魂を受け入れる器──クローンの肉体が完成いたしました」<br><br>陛下がいかなる形で斃れようとも、魂はこの器へと移り、再び立ち上がるでしょう（一度だけ）。',
     choices: [{ label: '「死など、余にとっては通過点にすぎぬ」', run: () => '不死への備えは整った。' }] },
 
-  { id: 'final_order', once: true, prio: 80, cond: () => S.flags.reborn && S.year >= S.rebornYear + 3 && S.exegol && S.exegol.started, portrait: 'sith', speaker: 'シス・エターナル', title: 'ファイナル・オーダー',
+  /* ---- 亡命ルート：帝国の衰退とファースト・オーダー ---- */
+  { id: 'exile_jakku', once: true, prio: 82, cond: () => S.flags.exile && S.year >= S.exileYear + 1, portrait: 'officer', speaker: 'ガリアス・ラックス（陛下の密命を受けた将校）', title: 'ジャクーの戦い',
+    text: () => `皇帝なき帝国は分裂し、${S.fo.rulerName}のもとに残った勢力も、新共和国に押されて砂漠の惑星ジャクーへ追い詰められております。<br>陛下が遺された「コンティンジェンシー計画」を発動いたしますか。`,
+    choices: [
+      { label: 'コンティンジェンシー計画を発動する', desc: '忠実な将兵と艦を未知領域へ逃がす。残存勢力 -20 / のちのファースト・オーダーの種となる', run: () => { S.fo.remnant = Math.max(3, S.fo.remnant - 20); S.fo.first = 25; S.fo.contingency = true; S.rebels.strength = Math.max(0, S.rebels.strength - 5); return 'ジャクーで帝国艦隊は壊滅し、残存勢力は新共和国と「銀河協約」を結んで降伏した。だが選ばれた艦と将兵は、未知領域の奥へと消えた。'; } },
+      { label: '最後まで戦わせる', desc: '反乱勢力 -12 / 残存勢力 -12', run: () => { S.fo.remnant = Math.max(3, S.fo.remnant - 12); S.rebels.strength = Math.max(0, S.rebels.strength - 12); return '帝国はジャクーで新共和国に大きな傷を負わせた。だが、それだけだった。'; } },
+    ] },
+  { id: 'first_order_founded', once: true, prio: 80, cond: () => S.flags.exile && S.year >= S.exileYear + 3, portrait: 'sith', speaker: 'シス・エターナル', title: 'ファースト・オーダー',
+    text: '未知領域に逃れた帝国の将兵が、新たな軍事国家「ファースト・オーダー」を築こうとしています。表向きは帝国とも陛下とも無関係の、別の勢力として。<br>誰を表の指導者に据えますか。',
+    choices: [
+      { label: 'スノークを傀儡の最高指導者に据える', desc: 'エグゼゴルで造ったフォース感応者の器。陛下の声のままに動く（ファースト・オーダー +15）', run: () => { S.fo.founded = true; S.fo.leader = 'スノーク'; S.fo.first = Math.min(100, (S.fo.first || 10) + 15); return '最高指導者スノークのもとに、ファースト・オーダーが誕生した。銀河の誰も、その背後に皇帝がいるとは知らない。'; } },
+      { label: '帝国の将校に任せる', desc: 'ブレンドル・ハックスら軍人が率いる。忠実だが力は劣る（ファースト・オーダー +8・クレジット +30）', run: () => { S.fo.founded = true; S.fo.leader = 'ブレンドル・ハックス'; S.fo.first = Math.min(100, (S.fo.first || 10) + 8); return fx({ credits: 30 }, 'ハックス将軍のもとに、ファースト・オーダーが誕生した。'); } },
+    ] },
+  { id: 'remnant_rivalry', once: true, prio: 70, cond: () => S.flags.exile && S.fo && S.fo.founded && S.fo.remnant >= 10 && S.year >= S.exileYear + 4, portrait: 'officer', speaker: () => `${S.fo.leader || 'ファースト・オーダー'}`, title: '帝国残存勢力との確執',
+    text: () => `${S.fo.rulerName}が率いる帝国の残存勢力は、ファースト・オーダーへの合流を拒んでおります。「真の帝国はこちらだ」と。`,
+    choices: [
+      { label: '脅して吸収する', desc: '残存勢力の半分がファースト・オーダーに加わる', run: () => { const k = Math.round(S.fo.remnant / 2); S.fo.first = Math.min(100, S.fo.first + k); S.fo.remnant = Math.max(3, S.fo.remnant - k); return `残存勢力の将兵の多くが、ファースト・オーダーへ移った（+${k}）。`; } },
+      { label: 'ファースト・オーダーの艦隊で討つ', desc: '勝てば残存勢力をすべて吸収。負ければファースト・オーダーが傷つく', run: async () => { const win = S.fo.first + R(0, 40) >= S.fo.remnant + R(0, 40); await Cine.siege({ place: '未知領域の境界', theme: 'ice', sd: Math.round(S.fo.first / 3), fighters: Math.round(S.fo.first / 4), troops: S.fo.first * 2, atat: 4, atst: 6, enemy: true, rebels: S.fo.remnant, win, result: win ? '残存勢力、降伏' : '討伐失敗', sub: 'ファースト・オーダー対帝国残存勢力' });
+        if (win) { S.fo.first = Math.min(100, S.fo.first + S.fo.remnant); S.fo.remnant = 3; const r = S.fo.ruler && P(S.fo.ruler); if (r && r.status === 'active') kill(r); return '帝国の残存勢力は、ファースト・オーダーに呑み込まれた。'; }
+        S.fo.first = Math.max(5, S.fo.first - 15); return 'ファースト・オーダーの艦隊は退けられた。'; } },
+      { label: '放っておく', desc: '何も起こらない（いずれ自然に崩れる）', run: () => '崩れゆく帝国など、捨て置けばよい。' },
+    ] },
+  { id: 'starkiller', once: true, prio: 72, cond: () => S.flags.exile && S.fo && S.fo.founded && S.fo.first >= 45 && S.year >= S.exileYear + 7 && S.rebels.active && !S.rebels.crushed, portrait: 'officer', speaker: () => S.fo.leader || 'ファースト・オーダー', title: 'スターキラー基地',
+    text: '惑星をまるごと改造した超兵器「スターキラー基地」が完成しました。新共和国の首都、ホズニアン・プライム星系を一撃で消し去れます。',
+    choices: [
+      { label: '発射させる', desc: '反乱勢力（新共和国）-30 / 恐怖 +15 / ファースト・オーダー +10', run: () => { S.rebels.strength = Math.max(0, S.rebels.strength - 30); S.fo.first = Math.min(100, S.fo.first + 10); S.flags.starkiller = true; return fx({ fear: 15 }, 'ホズニアン・プライムは消滅し、新共和国の元老院とその艦隊は失われた。（だがやがて、レジスタンスがスターキラー基地を破壊した）'); } },
+      { label: 'まだ隠しておく', desc: '諜報 +6', run: () => fx({ intel: 6 }) },
+    ] },
+  { id: 'final_order_exile', once: true, prio: 85, cond: () => S.flags.exile && S.fo && S.fo.fleet >= 100 && !S.fo.revealed, portrait: 'sith', speaker: 'シス・エターナル', title: 'ファイナル・オーダー',
+    text: () => `ジストン級スター・デストロイヤーの大艦隊が完成しました。${S.fo.founded ? `ファースト・オーダー（${S.fo.first}）も陛下の号令を待っております。` : ''}<br>いまこそ、銀河に皇帝の帰還を告げる時です。`,
+    choices: [
+      { label: '「銀河に知らしめよ。皇帝は還った」', desc: 'ファイナル・オーダーを放ち、最後の決戦へ', run: async () => {
+        S.fo.revealed = true; S.flags.finalOrder = true; S.res.fear = Math.min(100, S.res.fear + 30);
+        await Cine.card([{ text: '銀河中のホロネットに、ひとつの声が響いた。' }, { text: '「ついに報いの時が来た。ファイナル・オーダーの時が」', cls: 'red' }], { glow: '#6a1a1a', sound: Sound.doom });
+        await Cine.siege({ place: 'キジーミ', theme: 'ice', sd: 60, ssd: 4, fighters: 40, troops: 200, atat: 6, atst: 10, enemy: true, rebels: 40, win: true, result: '惑星キジーミ、消滅', sub: 'ファイナル・オーダー出撃', ground: false });
+        const power = S.fo.fleet + (S.fo.first || 0) + S.res.darkside / 2 + R(0, 40), foe = (S.rebels.active && !S.rebels.crushed ? S.rebels.strength : 20) + S.fo.remnant / 2 + 80 + R(0, 40);
+        const win = power >= foe;
+        await Cine.siege({ place: 'エグゼゴル', theme: 'mustafar', sd: 60, ssd: 2, fighters: 30, enemy: true, rebels: 90, win, result: win ? '抵抗勢力、全滅' : 'ファイナル・オーダー、敗れる', sub: 'エグゼゴルの戦い' });
+        if (win) { await eternalVictory(); return null; }
+        S.over = true; S.cause = 'exegol'; return '銀河中から集まった艦隊が、ファイナル・オーダーを打ち破った。';
+      } },
+      { label: '「まだだ」', desc: 'さらに力を蓄える（ファースト・オーダー +10）', run: () => { S.fo.fleet = 90; if (S.fo.founded) S.fo.first = Math.min(100, S.fo.first + 10); return '艦隊は、なお闇の中で待つ。'; } },
+    ] },
+  { id: 'final_order', once: true, prio: 80, cond: () => S.flags.reborn && !S.flags.exile && S.year >= S.rebornYear + 3 && S.exegol && S.exegol.started, portrait: 'sith', speaker: 'シス・エターナル', title: 'ファイナル・オーダー',
     text: 'エグゼゴルの地下で、惑星破壊砲を備えたスター・デストロイヤーの大艦隊が完成いたしました。陛下のご命令ひとつで、銀河中へ放たれます。',
     choices: [
       { label: '「銀河に知らしめよ。皇帝は還った」', desc: '軍事力 +40 / 恐怖 +25 / 反乱勢力 -20 / 支持 -10', run: () => { S.flags.finalOrder = true; if (S.rebels.active) S.rebels.strength = Math.max(0, S.rebels.strength - 20); return fx({ military: 40, fear: 25, support: -10 }, 'ファイナル・オーダー艦隊が銀河の空を覆った。'); } },

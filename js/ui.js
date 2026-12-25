@@ -77,6 +77,7 @@ const UI = (() => {
     if (S.debt) h += `<div class="kv"><span>国債の残高</span><b class="warn">${S.debt}</b></div>`;
     if (S.captives || S.inqCorps) h += `<div class="kv"><span>ジェダイの捕虜／尋問官</span><b>${S.captives}名／${S.inqCorps}名</b></div>`;
     if (troopTotal()) h += `<div class="kv"><span>直属部隊（陛下）</span><b>${troopsOf('emperor')}</b></div>`;
+    if (S.flags.exile && S.fo) h += `<div class="kv"><span>帝国残存勢力（${S.fo.rulerName}）</span><b>${S.fo.remnant}</b></div><div class="kv"><span>ファースト・オーダー</span><b>${S.fo.founded ? S.fo.first + (S.fo.leader ? '（' + S.fo.leader + '）' : '') : '未結成'}</b></div>` + bar('ファイナル・オーダー艦隊', S.fo.fleet, 100, 'red');
     if (S.exegol.started) h += S.exegol.progress >= 100 ? `<div class="kv"><span>エグゼゴル</span><b>${S.flags.reborn ? `蘇生済（器の寿命 ${maxHealth()}）` : '不死の器 完成'}</b></div>` : bar('エグゼゴル：不死の器', S.exegol.progress, 100, 'red');
     if (rightHand()) h += `<div class="kv"><span>右腕</span><b>${dn(rightHand())}（${GOALS[S.rightHand.goal].name}）</b></div>`;
     h += `<h3 class="serif">国家予算の方針</h3><select id="budget">${Object.entries(BUDGETS).filter(([k, b]) => !b.avail || b.avail()).map(([k, b]) => `<option value="${k}" ${S.budget === k ? 'selected' : ''}>${b.name}（${b.desc}）</option>`).join('')}</select>

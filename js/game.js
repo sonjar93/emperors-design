@@ -218,7 +218,7 @@ function livePlanets() { return S.planets.filter(p => !p.destroyed); }
 function avgControl() { const l = livePlanets(); return l.reduce((s, p) => s + p.control, 0) / l.length; }
 function lowestControl() { return livePlanets().slice().sort((a, b) => a.control - b.control)[0]; }
 
-function titleNow() { return S.flags.abdicated ? '大帝（上皇）' : S.flags.empire ? '銀河皇帝' : S.flags.chancellor ? '最高議長' : '元老院議員'; }
+function titleNow() { return S.flags.exile ? (S.fo && S.fo.revealed ? 'ファイナル・オーダーの皇帝' : 'エグゼゴルの影の皇帝') : S.flags.abdicated ? '大帝（上皇）' : S.flags.empire ? '銀河皇帝' : S.flags.chancellor ? '最高議長' : '元老院議員'; }
 
 /* ---- 人物 ---- */
 function P(id) { return S.people.find(p => p.id === id); }
@@ -425,7 +425,7 @@ function plotStrike(a) {
   const E = S.res.darkside + S.res.health / 3 + R(0, 40) + troopsOf('emperor') / 8, A = a.s.force + R(0, 40) + troopsOf(a.id) / 3;
   Sound.zap();
   if (E >= A) { kill(a); hurt(15); add('fear', 10); return `✝ ${dn(a)}が玉座を狙って襲いかかった！ 陛下はフォースの稲妻でこれを返り討ちにした（健康 -15 / 恐怖 +10）`; }
-  S.over = true; S.cause = 'betrayed'; S.traitor = dn(a);
+  S.over = true; S.cause = 'betrayed'; S.traitor = dn(a); S.traitorId = a.id;
   return `${dn(a)}の刃が陛下を貫いた──`;
 }
 
@@ -438,6 +438,7 @@ function income() {
   v += imperialTax();
   if (S.flags.centralBank) v += 15;
   if (S.inflation) v = Math.round(v * (1 - Math.min(60, S.inflation) / 150));
+  if (S.flags.exile) v = Math.round(v * 0.5) + 20;   // 亡命中：シス・エターナルの献金と、帝国からの横流し
   return Math.max(5, v);
 }
 /* 帝国の税収：支配の行き届いた星系ほど多く納める */
@@ -542,7 +543,7 @@ async function monthTick() {
       if (S.flags.empire && S.res.support < 40) { const g = S.res.support < 20 ? 4 : 2; add('support', g); rep.push(`民は帝国の秩序に慣れていく（支持 +${g}）`); }
       const B = BUDGETS[S.budget];
       if (S.res.credits >= 25) { S.res.credits -= 25; rep.push('予算執行：' + B.apply()); S.brokeYears = 0; }
-      else if (S.flags.chancellor) { S.brokeYears++; rep.push(`⚠ 国庫が尽き、予算も兵の給与も払えない（${S.brokeYears}年目）。3年続けば軍が反乱を起こす`); if (S.brokeYears >= 3) { S.over = true; S.cause = 'bankrupt'; } }
+      else if (S.flags.chancellor && !S.flags.exile) { S.brokeYears++; rep.push(`⚠ 国庫が尽き、予算も兵の給与も払えない（${S.brokeYears}年目）。3年続けば軍が反乱を起こす`); if (S.brokeYears >= 3) { S.over = true; S.cause = 'bankrupt'; } }
       else rep.push('⚠ クレジット不足のため予算方針は執行されなかった');
       if (S.doctrine === 'fear') { add('fear', 3); S.rebels.anger += 2; }
       if (S.doctrine === 'benevolent') add('support', 3);
@@ -564,7 +565,8 @@ async function monthTick() {
       const tt = troopTotal();
       if (tt || walkers().atat || walkers().atst) { const up = Math.ceil(tt / 14) + walkers().atat + Math.ceil(walkers().atst / 3); if (S.res.credits >= up) { S.res.credits -= up; rep.push(`地上部隊${tt}・AT-AT ${walkers().atat}・AT-ST ${walkers().atst}の維持費 -${up}`); } else { S.troops.emperor = Math.max(0, troopsOf('emperor') - 10); rep.push('⚠ 直属部隊の維持費が払えず、兵が離散した'); } }
       shipUpkeep(rep);
-      if (S.flags.empire) {   // 部署がなくても、軍最高司令官が最低限の補充を行う
+      exileTick(rep);
+      if (S.flags.empire && !S.flags.exile) {   // 部署がなくても、軍最高司令官が最低限の補充を行う
         const has = k => S.depts.some(d => !d.halted && d.purposes.includes(k)), mc = holder('military');
         const out = [];
         if (!has('navy') && !has('isd')) { const sd = bestDesign('sd'), ft = bestDesign('fighter'); if (sd) { sd.count += 1; out.push('SD +1'); } if (ft) { ft.count += 2; out.push('TIE +2個中隊'); } }
@@ -619,7 +621,7 @@ async function monthTick() {
       add('fear', -1);
       S.rebels.anger = Math.max(0, S.rebels.anger - 3);
       const hostile = S.factions.filter(f => f.rel <= 20).length;
-      if (S.flags.empire && hostile >= 4 && S.res.support < 20) { S.over = true; S.cause = 'civilwar'; }
+      if (S.flags.empire && !S.flags.exile && hostile >= 4 && S.res.support < 20) { S.over = true; S.cause = 'civilwar'; }
     }
     shipSeed(); seedSurvivors();
     if (S.flags.order66) for (const p of S.people) if (PEOPLE[p.id] && PEOPLE[p.id].jedi && (p.status === 'candidate' || p.status === 'hidden')) { if (p.status === 'candidate') rep.push(`✝ ジェダイ${p.name}はオーダー66で討たれた`); p.status = 'dead'; }
@@ -664,7 +666,7 @@ async function checkEnd() {
     if (nat) await naturalDeath(); else await gameOver('fallen');
     return true;
   }
-  if (S.rebels.active && S.rebels.strength >= 100) { await gameOver('rebels'); return true; }
+  if (S.rebels.active && S.rebels.strength >= 100 && !S.flags.exile) { await gameOver('rebels'); return true; }
   if (!S.flags.empire && S.res.support <= (S.flags.chancellor ? 5 : 0)) { await gameOver(S.flags.chancellor ? 'impeached' : 'ousted'); return true; }
   return false;
 }
@@ -1007,6 +1009,7 @@ function deptTick(rep, month) {
 function newEmperor() { const p = S.newEmperor ? P(S.newEmperor) : null; return p && p.status !== 'dead' ? p : null; }
 function newEmperorTick(rep) {
   const e = newEmperor(); if (!e) return;
+  if (S.flags.exile) return;   // 亡命中は、残された帝国は陛下の手を離れている（exileTick で扱う）
   const sp = Math.round(e.s.politics / 30), mi = Math.round(e.s.command / 30), cr = Math.round(e.s.politics / 6);
   add('support', sp); add('military', mi); add('credits', cr);
   if (e.ambition > e.loyalty) e.loyalty = clamp100(e.loyalty - 2); else e.loyalty = clamp100(e.loyalty + 1);
@@ -1016,7 +1019,7 @@ function newEmperorTick(rep) {
     const mine = S.res.darkside + guardPower('emperor') / 4 + troopsOf('emperor') / 2 + R(0, 40);
     const his = (e.kind === 'force' ? e.s.force : e.s.command) + guardPower(e.id) / 4 + troopsOf(e.id) / 2 + R(0, 40);
     if (mine >= his) { kill(e); add('fear', 10); rep.push(`⚡ 新皇帝${dn(e)}は大帝を除こうと兵を動かした。だが大帝の力の前に倒れ、パルパティーンは帝位に復した`); }
-    else { S.over = true; S.cause = 'betrayed'; rep.push(`✝ 新皇帝${dn(e)}が大帝を排除した……`); }
+    else { S.over = true; S.cause = 'betrayed'; S.traitor = dn(e); S.traitorId = e.id; rep.push(`✝ 新皇帝${dn(e)}が大帝を排除した……`); }
   }
 }
 
@@ -1072,6 +1075,77 @@ function rightHandTick(rep) {
 
 /* ---- 魂の転移（エグゼゴルのクローン体） ---- */
 const REBIRTHABLE = ['fall', 'fallen', 'betrayed', 'shaft', 'endor', 'coup', 'exposed', 'age'];
+/* ====== 蘇生後：皇帝なき帝国を誰が継いだか ====== */
+function interimRuler(kind) {
+  const t = S.traitorId && P(S.traitorId);
+  if (t && t.status === 'active' && ['betrayed', 'coup'].includes(kind)) return t;
+  const ne = newEmperor(); if (ne) return ne;
+  const h = S.heir && P(S.heir); if (h && h.status === 'active') return h;
+  return apprentice() || holder('vice') || holder('military') || null;
+}
+function rulerName(r) { return r ? dn(r) : 'モフたちの評議会'; }
+async function rebirthChoice(ruler, kind) {
+  const natural = kind === 'age', traitor = ruler && ruler.id === S.traitorId && ['betrayed', 'coup'].includes(kind);
+  const how = natural ? '銀河は皇帝の崩御を悼んだ。' : kind === 'endor' || kind === 'shaft' ? '第二デス・スターとともに皇帝は死んだ──銀河はそう信じている。' : '銀河は皇帝の死を信じている。';
+  const body = `${how}<br>いま帝国を治めているのは、<b>${rulerName(ruler)}</b>${traitor ? '──陛下を手にかけた張本人だ' : ruler && isNewEmp(ruler) ? '（すでに帝位を譲っていた新皇帝）' : ruler && S.heir === ruler.id ? '（陛下が定めた後継者）' : ruler ? '' : '（後継者がおらず、モフたちが合議で統治している）'}。<br><br>器は不完全で、年々衰える。残された時間で何を為すか。`;
+  const i = await UI.modal({ portrait: 'emperor', speaker: '皇帝', title: 'エグゼゴルにて', body,
+    choices: [
+      { label: '蘇った体で帝国に戻る', desc: ruler ? `${rulerName(ruler)}に玉座の返還を求める。${traitor || ruler.loyalty < 50 ? '素直に従うとは思えない' : '忠実な者なら従うだろう'}` : 'モフたちの前に姿を現し、帝位に復する' },
+      { label: 'エグゼゴルから新たな艦隊を率いる', desc: '帝国は継いだ者に任せ、自らは影で「ファイナル・オーダー」を築く。帝国は弱体化していくが、やがて銀河を再び手にする' },
+    ] });
+  if (i === 0) return returnToThrone(ruler, kind, traitor);
+  return beginExile(ruler, kind);
+}
+async function returnToThrone(ruler, kind, traitor) {
+  const natural = kind === 'age';
+  if (!natural) { add('support', -10); if (S.rebels.active && !S.rebels.crushed) S.rebels.strength = Math.min(95, S.rebels.strength + 6); }
+  if (!ruler) { add('fear', 10); await Cine.card([{ text: 'モフたちの評議の場に、死んだはずの皇帝が現れた。' }, { text: '彼らは一人残らず、ひざまずいた。', cls: 'red' }], { glow: '#3a2a6a' }); log('【復位】皇帝はモフ評議会から帝位を取り戻した', 'grand'); return; }
+  if (!traitor && ruler.loyalty >= 50 && ruler.ambition - ruler.loyalty < 25) {
+    ruler.loyalty = clamp100(ruler.loyalty + 10);
+    await Cine.card([{ text: `${rulerName(ruler)}は、蘇った主の前にひざまずいた。` }, { text: '「お帰りなさいませ、陛下」', cls: 'red' }], { glow: '#3a2a6a' });
+    log(`【復位】${rulerName(ruler)}は玉座を陛下に返した`, 'grand'); return;
+  }
+  const c = await UI.modal({ portrait: ruler.portrait || 'officer', speaker: rulerName(ruler), title: '玉座を巡る争い', body: `${rulerName(ruler)}は「亡霊の言葉に従う理由はない」と、玉座の返還を拒んだ。`,
+    choices: [{ label: '自らの手で玉座を取り戻す', desc: '暗黒面の力で直接討つ' }, { label: '忠実な艦隊と近衛を差し向ける', desc: '艦隊・地上部隊・近衛の力で討つ' }, { label: 'エグゼゴルへ退く', desc: '帝国を捨て、ファイナル・オーダーを築く' }] });
+  if (c === 2) return beginExile(ruler, kind);
+  let mine, his = (ruler.kind === 'force' ? ruler.s.force : ruler.s.command) + troopsOf(ruler.id) / 2 + guardPower(ruler.id) / 4 + R(0, 40);
+  if (c === 0) { const sc = ruler.kind === 'force' ? await MG.duel({ foe: rulerName(ruler), portrait: ruler.portrait || 'sith' }) : await MG.lightning({ foe: rulerName(ruler), portrait: ruler.portrait || 'officer' }); mine = S.res.darkside + sc * 40 + R(0, 30); }
+  else { mine = fleetPower() / 8 + groundPower() / 6 + guardPower('emperor') / 4 + S.res.fear / 2 + R(0, 40); await siegeCine(planet('coruscant'), { enemy: true, win: mine >= his, sub: '帝都奪還', result: mine >= his ? '帝都、奪還' : '奪還ならず' }); }
+  if (mine >= his) { kill(ruler); add('fear', 12); add('military', -10); await Cine.card([{ text: `${rulerName(ruler)}は倒れた。` }, { text: '皇帝は、再び玉座に就いた。', cls: 'red' }], { glow: '#3a2a6a' }); log(`【復位】${rulerName(ruler)}を討ち、帝位を取り戻した`, 'grand'); return; }
+  hurt(20); await UI.modal({ portrait: 'emperor', speaker: '皇帝', title: '敗走', body: `${rulerName(ruler)}に退けられた。陛下はエグゼゴルへ逃れるほかなかった。`, choices: [{ label: '「よかろう。ならば別の道で銀河を取り戻すまで」' }] });
+  return beginExile(ruler, kind);
+}
+async function beginExile(ruler, kind) {
+  S.flags.exile = true; S.exileYear = S.year;
+  const weak = ['endor', 'shaft', 'fall'].includes(kind);
+  S.fo = { fleet: 10, first: 0, remnant: weak ? 45 : ruler ? 70 : 55, founded: false, revealed: false, ruler: ruler ? ruler.id : null, rulerName: rulerName(ruler) };
+  if (ruler && ruler.status === 'active') { S.newEmperor = ruler.id; S.heir = ruler.id; }
+  S.flags.abdicated = false;
+  await Cine.card([{ text: '闇の惑星エグゼゴル──' }, { text: '帝国は、死んだ皇帝を忘れていくだろう。' }, { text: 'だが余は、この地で新たな艦隊を築く。' }, { text: 'ファイナル・オーダーの始まりである。', cls: 'big red' }], { glow: '#3a2a6a', sound: Sound.doom });
+  log(`【エグゼゴル】皇帝は帝国を${rulerName(ruler)}に任せ、影に潜った`, 'grand');
+}
+/* 亡命中の毎年の推移：残された帝国は崩れ、ファースト・オーダーと艦隊が育つ */
+function exileTick(rep) {
+  if (!S.flags.exile || !S.fo) return;
+  const F = S.fo;
+  if (!F.revealed) {
+    const loss = R(3, 6) + (S.rebels.active && !S.rebels.crushed ? 1 : 0);
+    F.remnant = Math.max(3, F.remnant - loss);
+    livePlanets().forEach(p => { p.control = Math.max(5, p.control - 3); });
+    if (S.rebels.active && !S.rebels.crushed) S.rebels.strength = Math.min(90, S.rebels.strength + 3);
+    const g = 5 + Math.round(S.res.darkside / 25) + (S.flags.exegolFleet ? 3 : 0);
+    F.fleet = Math.min(100, F.fleet + g);
+    if (F.founded) F.first = Math.min(100, F.first + 4 + Math.round(F.remnant / 20));
+    rep.push(`【銀河の情勢】帝国残存勢力 ${F.remnant}（-${loss}）・ファースト・オーダー ${F.founded ? F.first : '未結成'}・ファイナル・オーダー艦隊 ${F.fleet}%（+${g}）`);
+  }
+}
+async function eternalVictory() {
+  if (S.ended) return; S.ended = true; S.over = true; busy = true;
+  const lines = ['ファイナル・オーダーの艦隊は、銀河の星々に惑星破壊砲を向けた。', '抵抗した最後の艦隊は、エグゼゴルの空で燃え尽きた。', `ファースト・オーダーも、${S.fo.rulerName}が遺した帝国の残党も、すべては皇帝の手の内にあった。`, '蘇った皇帝は「シス・エターナル帝国」の樹立を宣言した。'];
+  log('【勝利】シス・エターナル帝国の樹立', 'grand'); localStorage.removeItem(SAVE_KEY);
+  await Cine.ending(lines, '永遠なるシス', true);
+  await UI.final({ title: '銀河の再征服', rank: 'S ─ シス・エターナルの皇帝', win: true, desc: lines.join('<br>') + `<br><br>${yearStr(S.year)}・蘇生から${S.year - S.rebornYear}年` });
+}
 async function tryRebirth(kind) {
   if (!S.exegol || S.exegol.progress < 100 || S.flags.reborn || !REBIRTHABLE.includes(kind)) return false;
   const natural = kind === 'age';
@@ -1079,8 +1153,11 @@ async function tryRebirth(kind) {
     choices: [{ label: '魂を器へ移す ──「余は、死なぬ」', desc: 'クローンの体で蘇る（器は年々衰える）' }, { label: natural ? '天寿を受け入れる' : '運命を受け入れる', desc: natural ? '治世の評価へ' : '敗北' }] });
   if (i !== 0) return false;
   await Cine.card([{ text: '闇の惑星エグゼゴル──' }, { text: 'シス・エターナルの信徒たちの詠唱の中、' }, { text: '培養槽の肉体が、目を開いた。' }, { text: '皇帝は、還った。', cls: 'big red' }], { glow: '#3a2a6a', sound: Sound.doom });
+  const deathCause = kind; const ruler = S.flags.empire ? interimRuler(kind) : null;
   S.flags.reborn = true; S.rebornYear = S.year; S.over = false; S.cause = null; S.ended = false; busy = false;
   S.res.health = 60; add('darkside', 10);
+  if (kind === 'shaft' && act('anakin')) { const v = act('anakin'); v.status = 'dead'; v.role = null; v.post = null; log('✝ ダース・ベイダーはアナキン・スカイウォーカーとして息を引き取った', 'grand'); }
+  if (S.flags.empire) { log('【エグゼゴル】皇帝の魂はクローンの器に移った', 'grand'); await rebirthChoice(ruler, deathCause); UI.render(); save(); return true; }
   if (!natural) { add('support', -15); add('fear', -10); if (S.rebels.active && !S.rebels.crushed) S.rebels.strength = Math.min(95, S.rebels.strength + 10); }
   log('【エグゼゴル】皇帝の魂はクローンの器に移った', 'grand');
   await UI.modal({ portrait: 'emperor', speaker: '皇帝', title: '蘇りし皇帝', body: `陛下の魂はクローンの肉体に宿った。<br>${natural ? '' : '銀河は皇帝の死を信じている──今は影から帝国を操ることになる（支持 -15 / 恐怖 -10）。<br>'}だが器は不完全だ。毎年衰え、長くはもたない。`, choices: [{ label: '「まだ終わりではない」' }] });
@@ -1286,6 +1363,10 @@ const ACTIONS = [
   { id: 'mint', name: '帝国クレジットの増刷', icon: '🪙', desc: () => `中央銀行に新たなクレジットを刷らせる。クレジット +${mintAmount()}（物価の上昇 +12：上がるほど毎年の歳入が目減りし、支持も下がる。現在 ${S.inflation || 0}・毎年 -6 ずつ落ち着く）`,
     show: () => S.flags.centralBank,
     run: async () => { const k = mintAmount(); S.inflation = (S.inflation || 0) + 12; const sp = S.inflation >= 36 ? -3 : S.inflation >= 24 ? -1 : 0; return fx({ credits: k, support: sp }, S.inflation >= 36 ? '刷られたクレジットが市場にあふれ、民は物価の高騰に苦しんでいる。' : '新たな帝国クレジットが刷られた。'); } },
+  { id: 'xyston', grand: true, name: 'ファイナル・オーダー艦隊の建造', icon: '☠', cost: 50, desc: () => `エグゼゴルの地下で、惑星破壊砲を備えたジストン級スター・デストロイヤーを建造する。艦隊 +12%（現在 ${S.fo ? S.fo.fleet : 0}%）`,
+    show: () => S.flags.exile && S.fo && !S.fo.revealed, run: async () => { S.fo.fleet = Math.min(100, S.fo.fleet + 12); return `ジストン級スター・デストロイヤーが次々と完成していく（艦隊 ${S.fo.fleet}%）。`; } },
+  { id: 'fo_fund', name: 'ファースト・オーダーへの密かな援助', icon: '⬢', cost: 40, desc: () => `傀儡の指導者を通じて、ファースト・オーダーに資金と技術を流す。ファースト・オーダー +10（現在 ${S.fo ? S.fo.first : 0}）`,
+    show: () => S.flags.exile && S.fo && S.fo.founded && !S.fo.revealed, run: async () => { S.fo.first = Math.min(100, S.fo.first + 10); return 'ファースト・オーダーは、出所の知れない資金で艦隊を膨らませた。'; } },
   { id: 'doctrine', name: '国家方針の転換', icon: '🧭', modal: true, desc: () => `現在：${S.doctrine ? DOCTRINES[S.doctrine].name : '未定'}`, show: () => S.flags.empire,
     run: async () => {
       const keys = Object.keys(DOCTRINES);
@@ -1578,6 +1659,7 @@ const GAMEOVER = {
   shaft: { title: '選ばれし者の帰還', lines: ['ベイダーは主を頭上高く抱え上げた。', 'そして──反応炉の深淵へと投げ落とした。', '選ばれし者は、フォースにバランスをもたらした。'] },
   betrayed: { title: '弟子の裏切り', lines: () => [`${S.traitor || '弟子'}の刃が、師を貫いた。`, 'それこそがシスの道──', '弟子はいつか、師を超えるのだ。'] },
   fall: { title: '帝国の落日', lines: () => ['刺客の刃は、ついに皇帝に届いた。', '主を失った帝国は、たちまち分裂していった。', ...((S.successor && S.successor.lines) || []), `銀河の覇者となったのは──${(S.successor && S.successor.name) || '新たな勢力'}であった。`] },
+  exegol: { title: 'エグゼゴルに死す', lines: ['抵抗勢力の艦隊が、エグゼゴルの空を埋め尽くした。', '銀河中から集まった名もなき船が、ファイナル・オーダーを打ち破った。', '皇帝は、ついに二度目の死を迎えた。'] },
   endor: { title: 'エンドアに死す', lines: ['第二デス・スターは炎に包まれた。', '脱出艇は間に合わなかった。', '皇帝は、自らの罠の中で果てた。'] },
 };
 function mintAmount() { return Math.max(30, 90 - Math.round((S.inflation || 0) * 0.8)); }
@@ -1593,7 +1675,7 @@ function siegeCine(p, o = {}) {
 }
 /* ====== 最後の抵抗：滅亡の淵で、育てた艦隊と兵で抗う ====== */
 const LASTSTAND_CAUSES = ['civilwar', 'bankrupt', 'rebels', 'coup'];
-function canLastStand(cause) { return S.flags.empire && !S.ended && LASTSTAND_CAUSES.includes(cause) && (S.lastStandAt ?? -99) <= S.year - 10; }
+function canLastStand(cause) { return S.flags.empire && !S.flags.exile && !S.ended && LASTSTAND_CAUSES.includes(cause) && (S.lastStandAt ?? -99) <= S.year - 10; }
 function successorPower() {
   const amb = S.people.filter(p => p.status === 'active' && p.role && p.kind !== 'force' && p.ambition >= 60).sort((a, b) => b.ambition + b.s.command - a.ambition - a.s.command)[0];
   if (S.cause === 'coup' && S.traitor) return { name: `${S.traitor}の軍事政権`, lines: [`宮殿を制した${S.traitor}は「帝国の守護者」を名乗った。`, 'だがモフたちはそれを認めず、帝国は軍閥の群れへと砕け散った。'] };
