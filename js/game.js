@@ -1514,7 +1514,7 @@ async function endorTrap() {
   await Cine.arrival(arrivalOpts('ds2', '第二デス・スター ─ 玉座の間', [{ who: '皇帝', text: '「反乱軍の艦隊が、余の罠へと向かっておる」' }, { who: '皇帝', text: '「この兵器は──完全に機能しているのだ」' }]));
   const l = master('luke');
   if (l && l.alive && act('anakin')) { S.flags.lukeCaptured = true; S.seen.luke_throne = true; await lukeThrone(); if (S.over) return null; }
-  const chance = 0.25 + S.res.military / 400 + Math.min(S.ds2.progress, 100) / 350 + (act('anakin') ? 0.05 : 0) + militaryBonus() / 150;
+  const chance = 0.25 + S.res.military / 400 + Math.min(S.ds2.progress, 100) / 350 + (act('anakin') ? 0.05 : 0) + militaryBonus() / 150 + (S.flags.bothanLeak ? 0.12 : 0) + fleetPower() / 3000;
   if (Math.random() < chance) {
     await Cine.superlaser('反乱同盟の主力艦隊');
     S.rebels.crushed = true; S.rebels.strength = 0;
